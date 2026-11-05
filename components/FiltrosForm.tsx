@@ -63,7 +63,7 @@ export default function FiltrosForm(props: {
       <div>
         <label>Vendedor</label>
         <select name="vendedor" defaultValue={v.vendedor} onChange={() => enviar()}>
-          <option value="">Todos</option>
+          <option value="">{props.vendedores.length ? "Todos" : "Todos (escolha um supervisor para listar)"}</option>
           {props.vendedores.map((o) => (
             <option key={o.valor} value={o.valor}>{o.rotulo}</option>
           ))}
