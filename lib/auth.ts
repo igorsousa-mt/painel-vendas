@@ -43,7 +43,18 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
   if (!forcar && cacheUsuarios && Date.now() - cacheUsuarios.em < 5 * 60_000) return cacheUsuarios.lista;
   let lista: Usuario[] = [];
   if (config.acessosSheetId) {
-    const [rows] = await batchGet(config.acessosSheetId, [`'${config.abaUsuarios}'!A2:F`]);
+    let rows: string[][];
+    try {
+      [rows] = await batchGet(config.acessosSheetId, [`'${config.abaUsuarios}'!A2:F`]);
+    } catch (e) {
+      // se o Google falhar, não derruba quem já está logado: usa a última lista conhecida
+      console.error("Falha lendo Usuarios:", e);
+      if (cacheUsuarios) {
+        cacheUsuarios.em = Date.now() - 4 * 60_000; // tenta de novo em ~1 min
+        return cacheUsuarios.lista;
+      }
+      return [];
+    }
     lista = rows
       .map((r, i) => ({
         login: String(r[0] || "").trim().toLowerCase(),
