@@ -18,7 +18,7 @@ export type LinhaProd = {
   valor: number;
 };
 
-type Cache = { linhas: LinhaProd[]; em: Date; erros: string[] };
+type Cache = { linhas: LinhaProd[]; em: Date; erros: string[]; tentarDepois?: number };
 let cache: Cache | null = null;
 let carregando: Promise<Cache> | null = null;
 
@@ -45,16 +45,14 @@ async function carregar(): Promise<Cache> {
   if (isDemo) return { linhas: demo(), em: new Date(), erros: [] };
   const id = config.producaoSheetId;
   const erros: string[] = [];
-  const ler = async (aba: string, ate: string) => {
-    try {
-      return (await batchGet(id, [`'${aba}'!A1:${ate}`]))[0];
-    } catch (e) {
-      console.error(`Falha lendo ${aba}:`, e);
-      erros.push(`Não foi possível ler a aba "${aba}" da planilha de produção.`);
-      return [] as string[][];
-    }
-  };
-  const [ind, emp, pme, tab] = await Promise.all([ler("INDIVIDUAL", "H"), ler("EMPRESA", "H"), ler("PME", "H"), ler("TABELA VENDEDORES", "E")]);
+  // as 4 abas num pedido só (economiza a cota de leituras por minuto do Google)
+  let ind: string[][] = [], emp: string[][] = [], pme: string[][] = [], tab: string[][] = [];
+  try {
+    [ind, emp, pme, tab] = await batchGet(id, ["'INDIVIDUAL'!A1:H", "'EMPRESA'!A1:H", "'PME'!A1:H", "'TABELA VENDEDORES'!A1:E"]);
+  } catch (e) {
+    console.error("Falha lendo planilha de produção:", e);
+    erros.push("Não foi possível ler a planilha de produção (BASES IND, PIM E CONFIRMAÇÃO).");
+  }
 
   const vend = new Map<string, { sup: string; praca: string; classe: string; nome: string }>();
   for (const r of tab.slice(1)) {
@@ -89,9 +87,19 @@ async function carregar(): Promise<Cache> {
 }
 
 export async function getProducao(forcar = false): Promise<Cache> {
-  const fresco = cache && Date.now() - cache.em.getTime() < config.cacheMinutos * 60_000;
-  if (cache && fresco && !forcar) return cache;
-  if (!carregando) carregando = carregar().then((c) => (cache = c)).finally(() => (carregando = null));
+  const valeAte = cache ? (cache.tentarDepois ?? cache.em.getTime() + config.cacheMinutos * 60_000) : 0;
+  if (cache && Date.now() < valeAte && !forcar) return cache;
+  if (!carregando)
+    carregando = carregar()
+      .then((c) => {
+        if (c.erros.length) {
+          // falhou: mantém os últimos dados bons (sem aviso) e tenta de novo em 30s
+          if (cache && cache.linhas.length) return (cache = { ...cache, tentarDepois: Date.now() + 30_000 });
+          c.tentarDepois = Date.now() + 30_000;
+        }
+        return (cache = c);
+      })
+      .finally(() => (carregando = null));
   if (cache && !forcar) return cache;
   return carregando;
 }
