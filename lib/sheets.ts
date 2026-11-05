@@ -23,8 +23,8 @@ async function authHeader() {
 const BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 
 /** Lê vários intervalos de uma vez. Retorna uma matriz de linhas por intervalo. */
-export async function batchGet(sheetId: string, ranges: string[]): Promise<string[][][]> {
-  const qs = new URLSearchParams({ valueRenderOption: "FORMATTED_VALUE", majorDimension: "ROWS" });
+export async function batchGet(sheetId: string, ranges: string[], majorDimension: "ROWS" | "COLUMNS" = "ROWS"): Promise<string[][][]> {
+  const qs = new URLSearchParams({ valueRenderOption: "FORMATTED_VALUE", majorDimension });
   ranges.forEach((r) => qs.append("ranges", r));
   const res = await fetch(`${BASE}/${sheetId}/values:batchGet?${qs}`, {
     headers: await authHeader(),
