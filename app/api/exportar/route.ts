@@ -1,0 +1,34 @@
+import { getSessao } from "@/lib/auth";
+import { getDados, STATUS, FONTES } from "@/lib/data";
+import { lerFiltros, visiveis, aplicar } from "@/lib/consulta";
+import { dataBR } from "@/lib/formato";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET(req: Request) {
+  const sessao = await getSessao();
+  if (!sessao) return new Response("Não autorizado", { status: 401 });
+  const sp = Object.fromEntries(new URL(req.url).searchParams.entries());
+  const f = lerFiltros(sp, new Date().toISOString().slice(0, 7));
+  const dados = await getDados();
+  const lista = aplicar(visiveis(dados.lancamentos, sessao), f, ["pagina"]);
+
+  const cab = ["Data", "Origem", "Supervisor", "Vendedor", "Cod. Vendedor", "Cliente", "Contrato/Usuário", "Empresa", "Filial", "Parcela", "%", "Valor base", "Comissão", "Valor pago", "Status", "Status na planilha", "Pago em", "2ª parcela", "3ª parcela"];
+  const esc = (v: string | number) => {
+    const s = typeof v === "number" ? v.toFixed(2).replace(".", ",") : String(v ?? "");
+    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const linhas = lista.map((l) =>
+    [dataBR(l.dataVenda), FONTES[l.fonte].curto, l.supervisor, l.vendedor, l.codVendedor, l.cliente, l.contrato, l.empresa, l.filial, l.parcela, l.percentual, l.valorBase, l.valor, l.valorPago, STATUS[l.status].label, l.statusTexto, dataBR(l.dataPgto), l.fonte === "ind_ne" ? l.parcela2 : "", l.fonte === "ind_ne" ? l.parcela3 : ""]
+      .map(esc)
+      .join(";"),
+  );
+  const csv = "﻿" + [cab.join(";"), ...linhas].join("\r\n");
+  return new Response(csv, {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="lancamentos-${f.periodo}.csv"`,
+    },
+  });
+}

@@ -1,0 +1,90 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useRef, useTransition } from "react";
+
+type Opcao = { valor: string; rotulo: string };
+
+export default function FiltrosForm(props: {
+  periodos: Opcao[];
+  supervisores: Opcao[] | null; // null = não mostra (supervisor com 1 só)
+  vendedores: Opcao[];
+  status: Opcao[];
+  valores: { periodo: string; supervisor: string; vendedor: string; status: string; q: string };
+}) {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const form = useRef<HTMLFormElement>(null);
+  const [pendente, start] = useTransition();
+
+  function enviar(mudou?: string) {
+    const fd = new FormData(form.current!);
+    const p = new URLSearchParams();
+    const fonte = sp.get("fonte");
+    if (fonte) p.set("fonte", fonte);
+    for (const [k, v] of fd.entries()) {
+      // trocar supervisor limpa vendedor
+      if (mudou === "supervisor" && k === "vendedor") continue;
+      if (v) p.set(k, String(v));
+    }
+    start(() => router.push(`/?${p.toString()}`));
+  }
+
+  const v = props.valores;
+  return (
+    <form
+      ref={form}
+      className="filtros"
+      onSubmit={(e) => {
+        e.preventDefault();
+        enviar();
+      }}
+      style={{ opacity: pendente ? 0.6 : 1 }}
+    >
+      <div>
+        <label>Período</label>
+        <select name="periodo" defaultValue={v.periodo} onChange={() => enviar()}>
+          {props.periodos.map((o) => (
+            <option key={o.valor} value={o.valor}>{o.rotulo}</option>
+          ))}
+        </select>
+      </div>
+      {props.supervisores && (
+        <div>
+          <label>Supervisor</label>
+          <select name="supervisor" defaultValue={v.supervisor} onChange={() => enviar("supervisor")}>
+            <option value="">Todos</option>
+            {props.supervisores.map((o) => (
+              <option key={o.valor} value={o.valor}>{o.rotulo}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <div>
+        <label>Vendedor</label>
+        <select name="vendedor" defaultValue={v.vendedor} onChange={() => enviar()}>
+          <option value="">Todos</option>
+          {props.vendedores.map((o) => (
+            <option key={o.valor} value={o.valor}>{o.rotulo}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label>Status</label>
+        <select name="status" defaultValue={v.status} onChange={() => enviar()}>
+          <option value="">Todos</option>
+          {props.status.map((o) => (
+            <option key={o.valor} value={o.valor}>{o.rotulo}</option>
+          ))}
+        </select>
+      </div>
+      <div style={props.supervisores ? undefined : { gridColumn: "span 2" }}>
+        <label>Buscar</label>
+        <input name="q" defaultValue={v.q} placeholder="Cliente, contrato, CPF, empresa…" inputMode="search" />
+      </div>
+      <div className="acao">
+        <button className="btn" type="submit" disabled={pendente}>{pendente ? "Filtrando…" : "Filtrar"}</button>
+      </div>
+    </form>
+  );
+}

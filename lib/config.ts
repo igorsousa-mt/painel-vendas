@@ -1,0 +1,39 @@
+// Configuração lida das variáveis de ambiente (definidas na Vercel).
+
+export const config = {
+  // Planilha "1 Parcela do Vendedor - copia"
+  vendasSheetId:
+    process.env.VENDAS_SHEET_ID || "1LiMLUeWHV4J-EI7rkS9dTmrgsXXTMHmkFXq0CO9987k",
+  abaPagamentos: process.env.ABA_PAGAMENTOS || "Pagamentos",
+  abaPgtos150: process.env.ABA_PGTOS150 || "Pgtos 150%",
+
+  // Planilha "Parcela do Vendedor NDI SP"
+  ndiSheetId: process.env.NDI_SHEET_ID || "1XKIldZLkxG52KOGAivfOHCsgqUOCnV8ML9m7Uo9IMDA",
+  abaPim: process.env.ABA_PIM || "PIM 2025/26",
+  abaPericia: process.env.ABA_PERICIA || "PERICIA 2025/26",
+  abaVitPim: process.env.ABA_VIT_PIM || "VITALICIO PIM",
+  abaVitInd: process.env.ABA_VIT_IND || "VITALICIO IND",
+  abaAdtPim: process.env.ABA_ADT_PIM || "ADIANT. PIM",
+  abaAdtInd: process.env.ABA_ADT_IND || "ADIANT. IND",
+
+  // Planilha separada onde ficam os logins dos supervisores (aba "Usuarios")
+  acessosSheetId: process.env.ACESSOS_SHEET_ID || "",
+  abaUsuarios: process.env.ABA_USUARIOS || "Usuarios",
+
+  // Conta de serviço do Google (JSON inteiro em uma variável)
+  googleCredentials: process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "",
+
+  // Login master fixo (sempre funciona, mesmo se a planilha de acessos falhar)
+  masterLogin: (process.env.MASTER_LOGIN || "").trim().toLowerCase(),
+  masterPasswordHash: process.env.MASTER_PASSWORD_HASH || "",
+  masterPassword: process.env.MASTER_PASSWORD || "",
+
+  // Segredo para assinar a sessão (string longa e aleatória)
+  sessionSecret: process.env.SESSION_SECRET || "dev-only-secret-troque-isto-na-vercel-1234567890",
+
+  // Minutos que os dados ficam em cache antes de reler a planilha
+  cacheMinutos: Number(process.env.CACHE_MINUTOS || 5),
+};
+
+// Sem credenciais do Google → modo demonstração com dados fictícios.
+export const isDemo = !config.googleCredentials;

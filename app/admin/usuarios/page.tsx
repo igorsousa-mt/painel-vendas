@@ -1,0 +1,162 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { exigirMaster, listarUsuarios, salvarUsuario, type Perfil } from "@/lib/auth";
+import { getDados, norm } from "@/lib/data";
+import { config, isDemo } from "@/lib/config";
+import { titulo } from "@/lib/formato";
+import Topo from "@/components/Topo";
+
+export const dynamic = "force-dynamic";
+
+async function salvar(formData: FormData) {
+  "use server";
+  await exigirMaster();
+  const login = String(formData.get("login") || "").trim().toLowerCase();
+  const nome = String(formData.get("nome") || "").trim();
+  const perfil = (formData.get("perfil") === "master" ? "master" : "supervisor") as Perfil;
+  const supervisores = formData.getAll("supervisores").map((s) => norm(String(s))).filter(Boolean);
+  const extras = String(formData.get("extras") || "").split(/[;,]/).map(norm).filter(Boolean);
+  const senha = String(formData.get("senha") || "");
+  const ativo = formData.get("ativo") === "on";
+  if (!/^[a-z0-9._@-]{3,}$/.test(login)) redirect("/admin/usuarios?msg=login");
+  if (senha && senha.length < 6) redirect(`/admin/usuarios?editar=${encodeURIComponent(login)}&msg=senha`);
+  try {
+    await salvarUsuario({ login, nome, perfil, supervisores: [...new Set([...supervisores, ...extras])], senha: senha || undefined, ativo });
+  } catch (e) {
+    console.error(e);
+    redirect(`/admin/usuarios?editar=${encodeURIComponent(login)}&msg=erro`);
+  }
+  redirect("/admin/usuarios?msg=ok");
+}
+
+const MSG: Record<string, [string, string]> = {
+  ok: ["ok", "Acesso salvo."],
+  login: ["erro", "Login inválido: use pelo menos 3 letras/números, sem espaços."],
+  senha: ["erro", "A senha precisa ter pelo menos 6 caracteres."],
+  erro: ["erro", "Não foi possível salvar. Confira se a planilha de acessos está compartilhada com a conta de serviço (como Editor)."],
+};
+
+export default async function Usuarios({ searchParams }: { searchParams: Promise<{ editar?: string; msg?: string }> }) {
+  const sessao = await exigirMaster();
+  const { editar, msg } = await searchParams;
+  const [usuarios, dados] = await Promise.all([listarUsuarios(true), getDados()]);
+  const editando = usuarios.find((u) => u.login === editar);
+
+  // supervisores encontrados nas planilhas, com nº de vendedores
+  const contagem = new Map<string, Set<string>>();
+  for (const l of dados.lancamentos) {
+    if (!l.supervisor) continue;
+    if (!contagem.has(l.supervisor)) contagem.set(l.supervisor, new Set());
+    contagem.get(l.supervisor)!.add(l.vendedor);
+  }
+  const supsPlanilha = [...contagem.entries()].sort((a, b) => b[1].size - a[1].size);
+  const marcados = new Set(editando?.supervisores || []);
+  const semAcesso = supsPlanilha.filter(([s]) => !usuarios.some((u) => u.ativo && u.supervisores.includes(s)));
+  const m = msg ? MSG[msg] : null;
+
+  return (
+    <>
+      <Topo sessao={sessao} ativo="usuarios" />
+      <main>
+        {isDemo && <div className="aviso demo">Modo demonstração: alterações aqui ficam só na memória e somem ao reiniciar.</div>}
+        {!isDemo && !config.acessosSheetId && (
+          <div className="aviso erro">Falta configurar ACESSOS_SHEET_ID na Vercel — sem ela só o login master funciona.</div>
+        )}
+        {m && <div className={`aviso ${m[0]}`}>{m[1]}</div>}
+
+        <div className="admin-grid">
+          <div>
+            <div className="secao-titulo" style={{ marginTop: 0 }}>
+              <h2>Acessos</h2>
+              <span className="muted small">{usuarios.length} logins</span>
+            </div>
+            <div className="card tabela-wrap">
+              <table className="cartoes">
+                <thead>
+                  <tr><th>Login</th><th>Nome</th><th>Perfil</th><th>Vê os supervisores</th><th>Situação</th><th></th></tr>
+                </thead>
+                <tbody>
+                  {usuarios.length === 0 && (
+                    <tr><td colSpan={6} className="vazio">Nenhum login criado ainda. Use o formulário ao lado.</td></tr>
+                  )}
+                  {usuarios.map((u) => (
+                    <tr key={u.login}>
+                      <td className="lead nome">{u.login}</td>
+                      <td data-r="Nome">{u.nome}</td>
+                      <td data-r="Perfil">{u.perfil === "master" ? "Master" : "Supervisor"}</td>
+                      <td data-r="Supervisores" className="small">{u.perfil === "master" ? "Todos" : u.supervisores.map(titulo).join(", ") || "—"}</td>
+                      <td>{u.ativo ? <span className="selo c-verde">Ativo</span> : <span className="selo c-cinza">Inativo</span>}</td>
+                      <td><Link href={`/admin/usuarios?editar=${encodeURIComponent(u.login)}`}>Editar</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {semAcesso.length > 0 && (
+              <>
+                <div className="secao-titulo">
+                  <h2>Supervisores sem login</h2>
+                  <span className="muted small">aparecem nas planilhas mas ninguém vê</span>
+                </div>
+                <div className="card card-pad small">
+                  {semAcesso.map(([s, v]) => `${titulo(s)} (${v.size})`).join(" · ")}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="card card-pad">
+            <h2 style={{ fontSize: 16, marginTop: 0 }}>{editando ? `Editar ${editando.login}` : "Novo acesso"}</h2>
+            <form action={salvar} className="form" key={editando?.login || "novo"}>
+              <div className="campo">
+                <label>Login</label>
+                <input name="login" defaultValue={editando?.login} readOnly={!!editando} placeholder="ex.: jadila" autoCapitalize="none" required />
+              </div>
+              <div className="campo">
+                <label>Nome</label>
+                <input name="nome" defaultValue={editando?.nome} placeholder="ex.: Jadila – Supervisora" />
+              </div>
+              <div className="campo">
+                <label>Perfil</label>
+                <select name="perfil" defaultValue={editando?.perfil || "supervisor"}>
+                  <option value="supervisor">Supervisor (vê só a equipe)</option>
+                  <option value="master">Master (vê tudo)</option>
+                </select>
+              </div>
+              <div className="campo">
+                <label>Supervisores que este login vê</label>
+                <div className="chips-sup">
+                  {supsPlanilha.map(([s, v]) => (
+                    <label key={s}>
+                      <input type="checkbox" name="supervisores" value={s} defaultChecked={marcados.has(s)} />
+                      {titulo(s)} <span className="muted">({v.size})</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="muted small" style={{ margin: "6px 0 0" }}>
+                  Marque todos os nomes com que esse supervisor aparece nas planilhas (ex.: “Barbara” e “Barbara Maia”).
+                </p>
+              </div>
+              <div className="campo">
+                <label>Outros nomes (opcional, separados por vírgula)</label>
+                <input name="extras" defaultValue={editando ? editando.supervisores.filter((s) => !contagem.has(s)).join(", ") : ""} />
+              </div>
+              <div className="campo">
+                <label>{editando ? "Nova senha (deixe vazio para manter)" : "Senha"}</label>
+                <input name="senha" type="text" autoComplete="new-password" minLength={6} required={!editando} />
+              </div>
+              <div className="campo">
+                <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <input type="checkbox" name="ativo" defaultChecked={editando ? editando.ativo : true} style={{ width: "auto", height: "auto" }} /> Ativo
+                </label>
+              </div>
+              <button className="btn" type="submit">Salvar acesso</button>
+              {editando && <p style={{ textAlign: "center" }}><Link href="/admin/usuarios" className="small">Cancelar edição</Link></p>}
+            </form>
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}

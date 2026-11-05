@@ -1,0 +1,344 @@
+import { config, isDemo } from "./config";
+import { batchGet } from "./sheets";
+import { gerarDemo } from "./demo";
+
+// ======================= tipos =======================
+
+export type StatusKey =
+  | "pago"
+  | "programado"
+  | "auditoria"
+  | "retido"
+  | "cancelado"
+  | "estorno"
+  | "empresa"
+  | "repique";
+
+export const STATUS: Record<StatusKey, { label: string; cor: string; ajuda: string }> = {
+  pago: { label: "Pago", cor: "verde", ajuda: "Transferência realizada / PAGO" },
+  programado: { label: "A pagar", cor: "azul", ajuda: "Programado, aguardando pagamento" },
+  auditoria: { label: "Em auditoria", cor: "amarelo", ajuda: "AG. LIB. AUDITORIA" },
+  retido: { label: "Retido", cor: "laranja", ajuda: "Valor retido / PGTO RETIDO" },
+  cancelado: { label: "Cancelado", cor: "vermelho", ajuda: "Transferência cancelada / CANCELADO" },
+  estorno: { label: "Estorno", cor: "roxo", ajuda: "Descontada / estornada" },
+  empresa: { label: "Empresa", cor: "cinza", ajuda: "Status EMPRESA na planilha NDI SP" },
+  repique: { label: "Repique", cor: "rosa", ajuda: "Status REPIQUE na planilha NDI SP" },
+};
+
+export type FonteKey = "ind_ne" | "pim_sp" | "ind_sp" | "vit_pim" | "vit_ind" | "adt_pim" | "adt_ind";
+
+export const FONTES: Record<FonteKey, { label: string; curto: string; grupo: string }> = {
+  ind_ne: { label: "Individual – 1ª Parcela (Pagamentos)", curto: "Individual", grupo: "1 Parcela do Vendedor" },
+  pim_sp: { label: "PIM SP (PIM 2025/26)", curto: "PIM SP", grupo: "NDI SP" },
+  ind_sp: { label: "Individual SP (PERICIA 2025/26)", curto: "Individual SP", grupo: "NDI SP" },
+  vit_pim: { label: "Vitalício PIM", curto: "Vitalício PIM", grupo: "NDI SP" },
+  vit_ind: { label: "Vitalício Individual", curto: "Vitalício IND", grupo: "NDI SP" },
+  adt_pim: { label: "Adiantamento PIM", curto: "Adiant. PIM", grupo: "NDI SP" },
+  adt_ind: { label: "Adiantamento Individual", curto: "Adiant. IND", grupo: "NDI SP" },
+};
+
+export type Parcela = "paga" | "pendente" | "nao_prevista";
+
+export type Lancamento = {
+  id: string;
+  fonte: FonteKey;
+  contrato: string; // contrato (NE) ou CD USUARIO (SP)
+  cliente: string; // cliente / NM USUARIO
+  empresa: string; // empresa (PIM)
+  cpf: string;
+  vendedor: string;
+  codVendedor: string;
+  supervisor: string; // normalizado (maiúsculo, sem acento)
+  filial: string;
+  parcela: string; // nº da parcela (SP) ou "1"
+  percentual: string;
+  valorBase: number; // valor do contrato / VL BASE
+  valor: number; // comissão do vendedor
+  valorPago: number;
+  dataVenda: string; // yyyy-mm-dd (NE: data venda/solicitação; SP: vencimento)
+  mes: string; // yyyy-mm, usado no filtro de período
+  dataPgto: string; // yyyy-mm-dd
+  status: StatusKey;
+  statusTexto: string; // texto original da planilha
+  repique: boolean;
+  parcela2: Parcela; // só Individual NE (Pgtos 150%)
+  parcela3: Parcela;
+};
+
+// ======================= utilitários =======================
+
+export function norm(s: string | undefined | null) {
+  return String(s ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
+}
+
+export function parseNum(s: string): number {
+  if (!s) return 0;
+  const t = String(s).replace(/R\$|\s/g, "");
+  // "1.474,24" → 1474.24 ; "1474.24" → 1474.24
+  const n = t.includes(",") ? Number(t.replace(/\./g, "").replace(",", ".")) : Number(t);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function parseData(s: string): string {
+  const m = String(s || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (!m) return "";
+  return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+
+function refParaMes(ref: string): string {
+  const m = String(ref || "").match(/^(\d{1,2})\/(\d{4})$/);
+  return m ? `${m[2]}-${m[1].padStart(2, "0")}` : "";
+}
+
+/** Status da aba Pagamentos (1 Parcela do Vendedor). */
+export function statusPagamentos(transf: string, auditoria: string, statusPg: string): StatusKey {
+  const t = norm(transf);
+  const a = norm(auditoria);
+  if (t === "REALIZADA") return "pago";
+  if (t === "CANCELADA") return "cancelado";
+  if (t === "DESCONTADA" || t.includes("ESTORN")) return "estorno";
+  if (t === "VALOR RETIDO" || a === "PGTO RETIDO") return "retido";
+  if (t.includes("AUDITORIA") || a.includes("AUDITORIA")) return "auditoria";
+  if (norm(statusPg).startsWith("PAGO")) return "pago";
+  return "programado";
+}
+
+/** Status das abas da NDI SP ("STATUS DE PGTO" / "STATUS PG" / "STATUS"). */
+export function statusNdi(s: string): StatusKey {
+  const t = norm(s);
+  if (!t) return "programado";
+  if (t.startsWith("PAGO") || t === "RECEBIDO") return "pago";
+  if (t === "EMPRESA") return "empresa";
+  if (t.startsWith("REPIQUE") || t === "REOIQUE") return "repique";
+  if (t.startsWith("CANCEL")) return "cancelado";
+  if (t.includes("ESTORN") || t.includes("DESCONT") || t.includes("DEVOLVID")) return "estorno";
+  if (t.includes("RETID")) return "retido";
+  return "programado";
+}
+
+/** Getter de colunas por nome do cabeçalho (primeira ocorrência, ignora acento/espaço). */
+function colunas(header: string[]) {
+  const map = new Map<string, number>();
+  header.forEach((h, i) => {
+    const k = norm(h);
+    if (k && !map.has(k)) map.set(k, i);
+  });
+  return (r: string[]) =>
+    (nome: string) => {
+      const i = map.get(norm(nome));
+      return i === undefined ? "" : String(r[i] ?? "").trim();
+    };
+}
+
+// ======================= montagem por fonte =======================
+
+export function montarPagamentos(pag: string[][], p150: string[][]): Lancamento[] {
+  const parcelas = new Map<string, { p2: Parcela; p3: Parcela; dataVenda: string; cpf: string }>();
+  if (p150.length > 1) {
+    const col = colunas(p150[0]);
+    const parc = (prev: string, valor: string, st: string): Parcela =>
+      norm(st) === "REALIZADA" ? "paga" : prev || valor ? "pendente" : "nao_prevista";
+    for (const r of p150.slice(1)) {
+      const g = col(r);
+      const c = g("Contrato");
+      if (!c) continue;
+      parcelas.set(`${c}|${g("Cod. Vendedor")}`, {
+        p2: parc(g("2ª PARCELA"), g("VALOR 2"), g("Status 2ª")),
+        p3: parc(g("3ª PARCELA"), g("VALOR 3"), g("Status 3ª")),
+        dataVenda: parseData(g("Data Venda")),
+        cpf: g("CPF"),
+      });
+    }
+  }
+  if (pag.length < 2) return [];
+  const col = colunas(pag[0]);
+  const out: Lancamento[] = [];
+  pag.slice(1).forEach((r, n) => {
+    const g = col(r);
+    const contrato = g("Contrato");
+    const vendedor = g("Vendedor");
+    if (!contrato && !vendedor) return;
+    const cod = g("Cod. Vendedor");
+    const extra = parcelas.get(`${contrato}|${cod}`);
+    const dataVenda = extra?.dataVenda || parseData(g("Data Solicitação"));
+    const transf = g("Transferencia");
+    const st = statusPagamentos(transf, g("Auditoria"), g("Status"));
+    const valor = Math.abs(parseNum(g("Valor Vendedor")));
+    out.push({
+      id: `ne${n + 2}`,
+      fonte: "ind_ne",
+      contrato,
+      cliente: g("Cliente"),
+      empresa: "",
+      cpf: extra?.cpf || "",
+      vendedor,
+      codVendedor: cod,
+      supervisor: norm(g("Supervisor")),
+      filial: g("Filial"),
+      parcela: "1",
+      percentual: g("%"),
+      valorBase: parseNum(g("Valor Contrato")),
+      valor,
+      valorPago: st === "pago" ? valor : 0,
+      dataVenda,
+      mes: dataVenda.slice(0, 7) || refParaMes(g("Ref")),
+      dataPgto: st === "pago" ? parseData(g("Data Status")) : "",
+      status: st,
+      statusTexto: transf || g("Status") || g("Auditoria"),
+      repique: norm(g("Repique")).startsWith("S"),
+      parcela2: extra?.p2 || "nao_prevista",
+      parcela3: extra?.p3 || "nao_prevista",
+    });
+  });
+  return out;
+}
+
+/** PIM 2025/26, PERICIA 2025/26, VITALICIO PIM, VITALICIO IND (mesmo layout). */
+export function montarNdi(rows: string[][], fonte: FonteKey): Lancamento[] {
+  if (rows.length < 2) return [];
+  const col = colunas(rows[0]);
+  const out: Lancamento[] = [];
+  rows.slice(1).forEach((r, n) => {
+    const g = col(r);
+    const vendedor = g("VENDEDOR");
+    const usuario = g("CD USUARIO");
+    if (!vendedor && !usuario) return;
+    const stTxt = g("STATUS DE PGTO") || g("STATUS PG");
+    const st = statusNdi(stTxt);
+    const venc = parseData(g("VENCIMENTO"));
+    const valor = parseNum(g("VL COMISSAO"));
+    const pago = parseNum(g("VL PAGO"));
+    const empresa = g("EMPRESA");
+    out.push({
+      id: `${fonte}${n + 2}`,
+      fonte,
+      contrato: usuario,
+      cliente: g("NM USUARIO"),
+      empresa: norm(empresa) === "I N D I V I D U A L" ? "" : empresa,
+      cpf: "",
+      vendedor,
+      codVendedor: g("CD VENDEDOR"),
+      supervisor: norm(g("SUPERVISOR")),
+      filial: g("FILIAL"),
+      parcela: g("PARCELA"),
+      percentual: g("%") ? `${g("%")}%` : "",
+      valorBase: parseNum(g("VL BASE")),
+      valor,
+      // VL PAGO na planilha às vezes é o total do lote (só na 1ª linha), então usamos a comissão da linha
+      valorPago: st === "pago" ? valor || pago : 0,
+      dataVenda: venc,
+      mes: venc.slice(0, 7),
+      dataPgto: parseData(g("DATA DE PGTO") || g("DT PG 8ª")),
+      status: st,
+      statusTexto: stTxt,
+      repique: norm(g("REPIQUE/USUARIO ANT.")).startsWith("S"),
+      parcela2: "nao_prevista",
+      parcela3: "nao_prevista",
+    });
+  });
+  return out;
+}
+
+/** ADIANT. PIM e ADIANT. IND. */
+export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancamento[] {
+  if (rows.length < 2) return [];
+  const col = colunas(rows[0]);
+  const out: Lancamento[] = [];
+  rows.slice(1).forEach((r, n) => {
+    const g = col(r);
+    const vendedor = g("VENDEDOR");
+    if (!vendedor) return;
+    const stTxt = g("STATUS");
+    const st = statusNdi(stTxt);
+    const dt = parseData(g("DATA DE PGTO"));
+    const valor = parseNum(g("VL PAGO") || g("VL TOTAL"));
+    out.push({
+      id: `${fonte}${n + 2}`,
+      fonte,
+      contrato: g("CD USUARIO"),
+      cliente: g("NM USUARIO"),
+      empresa: "",
+      cpf: "",
+      vendedor,
+      codVendedor: "",
+      supervisor: norm(g("SUPERVISOR")),
+      filial: "NDI SP",
+      parcela: "",
+      percentual: "",
+      valorBase: 0,
+      valor,
+      valorPago: st === "pago" ? valor : 0,
+      dataVenda: dt,
+      mes: dt.slice(0, 7),
+      dataPgto: st === "pago" ? dt : "",
+      status: st,
+      statusTexto: stTxt,
+      repique: norm(g("REPIQUE")).startsWith("S"),
+      parcela2: "nao_prevista",
+      parcela3: "nao_prevista",
+    });
+  });
+  return out;
+}
+
+// ======================= carga + cache =======================
+
+type Cache = { lancamentos: Lancamento[]; atualizadoEm: Date; erros: string[] };
+let cache: Cache | null = null;
+let carregando: Promise<Cache> | null = null;
+
+async function lerAba(sheetId: string, aba: string, ate: string, erros: string[]) {
+  try {
+    const [rows] = await batchGet(sheetId, [`'${aba}'!A1:${ate}`]);
+    return rows;
+  } catch (e) {
+    console.error(`Falha lendo ${aba}:`, e);
+    erros.push(`Não foi possível ler a aba "${aba}".`);
+    return [];
+  }
+}
+
+async function carregar(): Promise<Cache> {
+  if (isDemo) return { lancamentos: gerarDemo(), atualizadoEm: new Date(), erros: [] };
+  const erros: string[] = [];
+  const v = config.vendasSheetId;
+  const s = config.ndiSheetId;
+  const [pag, p150, pim, per, vpim, vind, apim, aind] = await Promise.all([
+    lerAba(v, config.abaPagamentos, "AG", erros),
+    lerAba(v, config.abaPgtos150, "AE", erros),
+    lerAba(s, config.abaPim, "X", erros),
+    lerAba(s, config.abaPericia, "X", erros),
+    lerAba(s, config.abaVitPim, "V", erros),
+    lerAba(s, config.abaVitInd, "U", erros),
+    lerAba(s, config.abaAdtPim, "J", erros),
+    lerAba(s, config.abaAdtInd, "I", erros),
+  ]);
+  const lancamentos = [
+    ...montarPagamentos(pag, p150),
+    ...montarNdi(pim, "pim_sp"),
+    ...montarNdi(per, "ind_sp"),
+    ...montarNdi(vpim, "vit_pim"),
+    ...montarNdi(vind, "vit_ind"),
+    ...montarAdiantamento(apim, "adt_pim"),
+    ...montarAdiantamento(aind, "adt_ind"),
+  ].sort((a, b) => b.dataVenda.localeCompare(a.dataVenda));
+  return { lancamentos, atualizadoEm: new Date(), erros };
+}
+
+export async function getDados(forcar = false): Promise<Cache> {
+  const validade = config.cacheMinutos * 60_000;
+  const fresco = cache && Date.now() - cache.atualizadoEm.getTime() < validade;
+  if (cache && fresco && !forcar) return cache;
+  if (!carregando) {
+    carregando = carregar()
+      .then((c) => (cache = c))
+      .finally(() => (carregando = null));
+  }
+  if (cache && !forcar) return cache; // devolve o último enquanto atualiza em segundo plano
+  return carregando;
+}

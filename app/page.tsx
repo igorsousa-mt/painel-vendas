@@ -1,0 +1,328 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { exigirSessao } from "@/lib/auth";
+import { getDados, STATUS, FONTES, type StatusKey, type FonteKey, type Lancamento } from "@/lib/data";
+import { lerFiltros, visiveis, aplicar, resumir, ranking, mesesDisponiveis, type Filtros } from "@/lib/consulta";
+import { brl, brlCurto, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
+import { isDemo } from "@/lib/config";
+import Topo from "@/components/Topo";
+import FiltrosForm from "@/components/FiltrosForm";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const POR_PAGINA = 50;
+
+async function atualizar(formData: FormData) {
+  "use server";
+  await exigirSessao();
+  await getDados(true);
+  const volta = String(formData.get("volta") || "/");
+  redirect(volta.startsWith("/") ? volta : "/");
+}
+
+function href(f: Filtros, muda: Partial<Record<keyof Filtros, string | number>>) {
+  const base: Record<string, string> = {
+    fonte: f.fonte,
+    periodo: f.periodo,
+    supervisor: f.supervisor,
+    vendedor: f.vendedor,
+    status: f.status,
+    q: f.q,
+  };
+  const m = { ...base, ...Object.fromEntries(Object.entries(muda).map(([k, v]) => [k, String(v)])) };
+  if (!("pagina" in muda)) delete m.pagina;
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(m)) if (v && !(k === "pagina" && v === "1")) p.set(k, v);
+  const s = p.toString();
+  return s ? `/?${s}` : "/";
+}
+
+function Selo({ s }: { s: StatusKey }) {
+  const st = STATUS[s];
+  return (
+    <span className={`selo c-${st.cor}`} title={st.ajuda}>
+      <i className={`dot d-${st.cor}`} />
+      {st.label}
+    </span>
+  );
+}
+
+function Parcelas({ l }: { l: Lancamento }) {
+  if (l.fonte !== "ind_ne") return <span className="muted small">Parcela {l.parcela || "—"}</span>;
+  const p1 = l.status === "pago" ? "paga" : l.status === "programado" || l.status === "auditoria" ? "pendente" : "nao_prevista";
+  const t = { paga: "paga", pendente: "pendente", nao_prevista: "ainda não prevista" };
+  return (
+    <span className="parc" title={`1ª ${t[p1]} · 2ª ${t[l.parcela2]} · 3ª ${t[l.parcela3]}`}>
+      <i className={p1}>1</i>
+      <i className={l.parcela2}>2</i>
+      <i className={l.parcela3}>3</i>
+    </span>
+  );
+}
+
+export default async function Painel({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sessao = await exigirSessao();
+  const sp = await searchParams;
+  const dados = await getDados();
+  const meus = visiveis(dados.lancamentos, sessao);
+  const mesAtual = new Date().toISOString().slice(0, 7);
+  const f = lerFiltros(sp, mesAtual);
+  const master = sessao.perfil === "master";
+
+  // opções dos filtros (calculadas sem o próprio filtro, para não "sumir" opção)
+  const meses = mesesDisponiveis(meus);
+  if (!meses.includes(mesAtual)) meses.unshift(mesAtual);
+  const periodos = [
+    ...meses.slice(0, 18).map((m) => ({ valor: m, rotulo: m === mesAtual ? `Este mês (${mesBR(m)})` : mesBR(m) })),
+    { valor: "3m", rotulo: "Últimos 3 meses" },
+    { valor: "6m", rotulo: "Últimos 6 meses" },
+    { valor: "12m", rotulo: "Últimos 12 meses" },
+    { valor: "todos", rotulo: "Todo o histórico" },
+  ];
+  const baseSup = aplicar(meus, f, ["supervisor", "vendedor", "status", "q", "pagina"]);
+  const supervisoresLista = [...new Set(meus.map((l) => l.supervisor).filter(Boolean))].sort();
+  const mostrarSup = master || supervisoresLista.length > 1;
+  const baseVend = aplicar(meus, f, ["vendedor", "status", "q", "pagina"]);
+  const vendedores = [...new Set(baseVend.map((l) => l.vendedor).filter(Boolean))].sort();
+
+  // fontes que existem para este usuário
+  const porFonte = new Map<FonteKey, number>();
+  for (const l of aplicar(meus, f, ["fonte", "status", "q", "pagina"])) porFonte.set(l.fonte, (porFonte.get(l.fonte) || 0) + 1);
+
+  const semStatus = aplicar(meus, f, ["status", "pagina"]);
+  const resumo = resumir(semStatus);
+  const lista = f.status ? semStatus.filter((l) => l.status === f.status) : semStatus;
+  const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
+  const pagina = Math.min(f.pagina, totalPaginas);
+  const pageItems = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+
+  const aPagar = resumo.porStatus.programado.valor + resumo.porStatus.auditoria.valor;
+  const qtdAPagar = resumo.porStatus.programado.qtd + resumo.porStatus.auditoria.qtd;
+  const problemas = (["retido", "cancelado", "estorno"] as StatusKey[]).reduce(
+    (a, k) => ({ qtd: a.qtd + resumo.porStatus[k].qtd, valor: a.valor + resumo.porStatus[k].valor }),
+    { qtd: 0, valor: 0 },
+  );
+  const pctPago = resumo.valor ? (resumo.valorPago / resumo.valor) * 100 : 0;
+
+  const agruparPorSup = master && !f.supervisor && !f.vendedor;
+  const rank = f.vendedor ? [] : ranking(semStatus, agruparPorSup ? "supervisor" : "vendedor");
+  const maxRank = Math.max(1, ...rank.map((r) => r.valor));
+
+  const urlAtual = href(f, { pagina });
+  const qsExport = new URLSearchParams(
+    Object.entries({ fonte: f.fonte, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }).filter(([, v]) => v) as [string, string][],
+  ).toString();
+
+  return (
+    <>
+      <Topo sessao={sessao} ativo="painel" />
+      <main>
+        {isDemo && (
+          <div className="aviso demo">
+            <b>Modo demonstração</b> — dados fictícios. Ao configurar a conta Google na Vercel, o painel passa a ler as planilhas reais.
+          </div>
+        )}
+        {dados.erros.map((e) => (
+          <div key={e} className="aviso erro">{e}</div>
+        ))}
+        {!master && sessao.supervisores.length === 0 && (
+          <div className="aviso erro">Seu login ainda não está ligado a nenhum supervisor. Fale com o controle.</div>
+        )}
+
+        <div className="fontes">
+          <Link href={href(f, { fonte: "" })} className={!f.fonte ? "ativo" : ""}>Todas as origens</Link>
+          {(Object.keys(FONTES) as FonteKey[])
+            .filter((k) => porFonte.has(k) || f.fonte === k)
+            .map((k) => (
+              <Link key={k} href={href(f, { fonte: k })} className={f.fonte === k ? "ativo" : ""} title={FONTES[k].label}>
+                {FONTES[k].curto} <span className="muted" style={{ color: f.fonte === k ? "#cfe3e8" : undefined }}>· {int(porFonte.get(k) || 0)}</span>
+              </Link>
+            ))}
+        </div>
+
+        <div className="card card-pad">
+          <FiltrosForm
+            periodos={periodos}
+            supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
+            vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
+            status={(Object.keys(STATUS) as StatusKey[]).map((k) => ({ valor: k, rotulo: STATUS[k].label }))}
+            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
+          />
+        </div>
+
+        <div className="kpis">
+          <div className="card kpi">
+            <div className="rot">Lançamentos</div>
+            <div className="val num">{int(resumo.qtd)}</div>
+            <div className="sub">{int(new Set(semStatus.map((l) => l.vendedor)).size)} vendedores</div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">Comissão total</div>
+            <div className="val num">{brlCurto(resumo.valor)}</div>
+            <div className="sub num">{brl(resumo.valor)}</div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">Pago</div>
+            <div className="val num" style={{ color: "var(--verde)" }}>{brlCurto(resumo.valorPago)}</div>
+            <div className="barra"><i style={{ width: `${pctPago}%`, background: "var(--verde)" }} /></div>
+            <div className="sub">{pctPago.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% do total</div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">A pagar · Problemas</div>
+            <div className="val num">
+              <span style={{ color: "var(--azul)" }}>{brlCurto(aPagar)}</span>
+            </div>
+            <div className="sub">
+              {int(qtdAPagar)} a pagar · <span style={{ color: problemas.qtd ? "var(--vermelho)" : undefined }}>{int(problemas.qtd)} com problema</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="status-grid">
+          {(Object.keys(STATUS) as StatusKey[]).map((k) => {
+            const st = STATUS[k];
+            const ps = resumo.porStatus[k];
+            const ativo = f.status === k;
+            return (
+              <Link key={k} href={href(f, { status: ativo ? "" : k })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
+                <div className="t"><i className={`dot d-${st.cor}`} />{st.label}</div>
+                <div className="n num">{int(ps.qtd)}</div>
+                <div className="v num">{brl(ps.valor)}</div>
+              </Link>
+            );
+          })}
+        </div>
+
+        {rank.length > 0 && (
+          <>
+            <div className="secao-titulo">
+              <h2>{agruparPorSup ? "Por supervisor" : "Por vendedor"}</h2>
+              <span className="muted small">{agruparPorSup ? "clique para ver a equipe" : "clique para ver as vendas do vendedor"}</span>
+            </div>
+            <div className="card tabela-wrap">
+              <table className="cartoes">
+                <thead>
+                  <tr>
+                    <th>{agruparPorSup ? "Supervisor" : "Vendedor"}</th>
+                    <th className="r">Lançamentos</th>
+                    <th className="r">Comissão</th>
+                    <th className="r">Pago</th>
+                    <th className="r">A pagar</th>
+                    <th className="r">Problemas</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rank.slice(0, agruparPorSup ? 100 : 60).map((r) => (
+                    <tr key={r.chave}>
+                      <td className="lead">
+                        <Link className="nome" href={agruparPorSup ? href(f, { supervisor: r.chave, vendedor: "" }) : href(f, { vendedor: r.chave })}>
+                          {titulo(r.nome || "(sem nome)")}
+                        </Link>
+                        {!agruparPorSup && mostrarSup && !f.supervisor && <div className="muted small">{titulo(r.supervisor)}</div>}
+                      </td>
+                      <td className="r num" data-r="Lançamentos">{int(r.qtd)}</td>
+                      <td className="r num" data-r="Comissão">
+                        {brl(r.valor)}
+                        <span className="mini-barra so-pc"><i style={{ width: `${(r.valor / maxRank) * 100}%`, background: "var(--brand-2)" }} /></span>
+                      </td>
+                      <td className="r num" data-r="Pago">
+                        {brl(r.valorPago)}
+                        <span className="mini-barra so-pc"><i style={{ width: `${r.valor ? (r.valorPago / r.valor) * 100 : 0}%` }} /></span>
+                      </td>
+                      <td className="r num" data-r="A pagar">{int(r.pendente)}</td>
+                      <td className="r num" data-r="Problemas" style={{ color: r.problemas ? "var(--vermelho)" : undefined }}>{int(r.problemas)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <div className="secao-titulo">
+          <h2>Lançamentos{f.vendedor ? ` · ${titulo(f.vendedor)}` : ""}</h2>
+          <span className="muted small">{int(lista.length)} encontrados</span>
+          <a className="small" style={{ marginLeft: "auto" }} href={`/api/exportar?${qsExport}`}>Baixar planilha (CSV)</a>
+        </div>
+        <div className="card">
+          {pageItems.length === 0 ? (
+            <div className="vazio">Nenhum lançamento com esses filtros.</div>
+          ) : (
+            <div className="tabela-wrap">
+              <table className="cartoes">
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th>Cliente / contrato</th>
+                    <th>Vendedor</th>
+                    <th>Origem</th>
+                    <th className="r">Comissão</th>
+                    <th>Status</th>
+                    <th>Parcelas</th>
+                    <th>Pago em</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageItems.map((l) => (
+                    <tr key={l.id}>
+                      <td className="num" data-r="Data">{dataBR(l.dataVenda)}</td>
+                      <td className="lead">
+                        <div className="nome">{titulo(l.cliente || "—")}</div>
+                        <div className="muted small">
+                          {l.contrato}
+                          {l.empresa ? ` · ${titulo(l.empresa)}` : ""}
+                          {l.cpf ? ` · ${mascararCpf(l.cpf)}` : ""}
+                          {l.repique ? " · repique" : ""}
+                        </div>
+                      </td>
+                      <td data-r="Vendedor">
+                        {titulo(l.vendedor)}
+                        {mostrarSup && <div className="muted small so-pc">{titulo(l.supervisor)}</div>}
+                      </td>
+                      <td data-r="Origem"><span className="tag">{FONTES[l.fonte].curto}</span></td>
+                      <td className="r num" data-r="Comissão">
+                        {brl(l.valor)}
+                        {l.percentual && <div className="muted small">{l.percentual}</div>}
+                      </td>
+                      <td data-r="Status"><Selo s={l.status} />{l.statusTexto && !TRIVIAL.has(norm2(l.statusTexto)) && <div className="muted small">{l.statusTexto}</div>}</td>
+                      <td data-r="Parcelas"><Parcelas l={l} /></td>
+                      <td className="num" data-r="Pago em">{dataBR(l.dataPgto)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {totalPaginas > 1 && (
+            <div className="paginacao">
+              <span className="muted">Página {pagina} de {totalPaginas}</span>
+              <div className="bts">
+                {pagina > 1 ? <Link href={href(f, { pagina: pagina - 1 })}>‹ Anterior</Link> : <span className="desab">‹ Anterior</span>}
+                {pagina < totalPaginas ? <Link href={href(f, { pagina: pagina + 1 })}>Próxima ›</Link> : <span className="desab">Próxima ›</span>}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="rodape-info">
+          <span>
+            Dados das planilhas atualizados às{" "}
+            {dados.atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} de{" "}
+            {dados.atualizadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} (releitura automática a cada poucos minutos)
+          </span>
+          <form action={atualizar}>
+            <input type="hidden" name="volta" value={urlAtual} />
+            <button className="btn sec" type="submit" style={{ height: 32 }}>Atualizar agora</button>
+          </form>
+        </div>
+      </main>
+    </>
+  );
+}
+
+const TRIVIAL = new Set(["PROGRAMADO", "REALIZADA", "PAGO", "EMPRESA", "REPIQUE", "RECEBIDO", "AG. LIB. AUDITORIA", "CANCELADA", "CANCELADO"]);
+
+function norm2(s: string) {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase();
+}

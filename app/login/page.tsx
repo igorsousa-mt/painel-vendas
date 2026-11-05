@@ -1,0 +1,45 @@
+import { redirect } from "next/navigation";
+import { verificarLogin, criarSessao, getSessao } from "@/lib/auth";
+import { isDemo } from "@/lib/config";
+
+async function entrar(formData: FormData) {
+  "use server";
+  const login = String(formData.get("login") || "");
+  const senha = String(formData.get("senha") || "");
+  const u = await verificarLogin(login, senha);
+  if (!u) redirect("/login?erro=1");
+  await criarSessao(u);
+  redirect("/");
+}
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
+  if (await getSessao()) redirect("/");
+  const { erro } = await searchParams;
+  return (
+    <div className="login-pg">
+      <div className="card login-card">
+        <h1>Painel de Vendas</h1>
+        <p className="muted small" style={{ marginTop: 0, marginBottom: 20 }}>
+          Entre com o login fornecido pelo controle.
+        </p>
+        {erro && <div className="aviso erro">Login ou senha incorretos.</div>}
+        {isDemo && (
+          <div className="aviso demo">
+            Modo demonstração: <b>master</b> / <b>demo123</b> ou <b>estrelas</b> / <b>demo123</b>
+          </div>
+        )}
+        <form action={entrar} className="form">
+          <div className="campo">
+            <label htmlFor="login">Login</label>
+            <input id="login" name="login" autoComplete="username" autoCapitalize="none" required />
+          </div>
+          <div className="campo">
+            <label htmlFor="senha">Senha</label>
+            <input id="senha" name="senha" type="password" autoComplete="current-password" required />
+          </div>
+          <button className="btn" type="submit">Entrar</button>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,160 @@
+import "server-only";
+import bcrypt from "bcryptjs";
+import { SignJWT, jwtVerify } from "jose";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { config, isDemo } from "./config";
+import { batchGet, updateRange, appendRows } from "./sheets";
+import { norm } from "./data";
+
+export type Perfil = "master" | "supervisor";
+export type Usuario = {
+  login: string;
+  nome: string;
+  perfil: Perfil;
+  supervisores: string[]; // nomes exatamente como na coluna "Supervisor" da planilha
+  senhaHash: string;
+  ativo: boolean;
+  linha?: number; // linha na aba Usuarios
+};
+export type Sessao = Omit<Usuario, "senhaHash" | "linha">;
+
+const COOKIE = "sessao";
+const segredo = () => new TextEncoder().encode(config.sessionSecret);
+
+// ---------- usuários ----------
+
+const demoUsuarios: Usuario[] = [
+  { login: "master", nome: "Controle (Master)", perfil: "master", supervisores: [], senhaHash: bcrypt.hashSync("demo123", 8), ativo: true },
+  { login: "estrelas", nome: "Supervisor Estrelas", perfil: "supervisor", supervisores: ["ESTRELAS"], senhaHash: bcrypt.hashSync("demo123", 8), ativo: true },
+];
+
+let cacheUsuarios: { lista: Usuario[]; em: number } | null = null;
+
+function masterFixo(): Usuario | null {
+  if (!config.masterLogin) return null;
+  const hash = config.masterPasswordHash || (config.masterPassword ? bcrypt.hashSync(config.masterPassword, 8) : "");
+  if (!hash) return null;
+  return { login: config.masterLogin, nome: "Master", perfil: "master", supervisores: [], senhaHash: hash, ativo: true };
+}
+
+export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
+  if (isDemo) return demoUsuarios;
+  if (!forcar && cacheUsuarios && Date.now() - cacheUsuarios.em < 60_000) return cacheUsuarios.lista;
+  let lista: Usuario[] = [];
+  if (config.acessosSheetId) {
+    const [rows] = await batchGet(config.acessosSheetId, [`'${config.abaUsuarios}'!A2:F`]);
+    lista = rows
+      .map((r, i) => ({
+        login: String(r[0] || "").trim().toLowerCase(),
+        nome: String(r[1] || "").trim(),
+        perfil: (norm(r[2]) === "MASTER" ? "master" : "supervisor") as Perfil,
+        supervisores: String(r[3] || "").split(/[;,]/).map(norm).filter(Boolean),
+        senhaHash: String(r[4] || "").trim(),
+        ativo: norm(r[5] || "SIM") !== "NAO",
+        linha: i + 2,
+      }))
+      .filter((u) => u.login);
+  }
+  cacheUsuarios = { lista, em: Date.now() };
+  return lista;
+}
+
+async function acharUsuario(login: string): Promise<Usuario | null> {
+  const l = login.trim().toLowerCase();
+  const fixo = masterFixo();
+  if (fixo && fixo.login === l) return fixo;
+  const lista = await listarUsuarios();
+  return lista.find((u) => u.login === l) || null;
+}
+
+export async function verificarLogin(login: string, senha: string): Promise<Usuario | null> {
+  const u = await acharUsuario(login);
+  if (!u || !u.ativo || !u.senhaHash) return null;
+  return (await bcrypt.compare(senha, u.senhaHash)) ? u : null;
+}
+
+export async function salvarUsuario(dados: {
+  login: string;
+  nome: string;
+  perfil: Perfil;
+  supervisores: string[];
+  senha?: string;
+  ativo: boolean;
+}) {
+  if (isDemo) {
+    const existente = demoUsuarios.find((u) => u.login === dados.login);
+    const senhaHash = dados.senha ? bcrypt.hashSync(dados.senha, 10) : existente?.senhaHash || "";
+    const novo = { ...dados, senhaHash };
+    if (existente) Object.assign(existente, novo);
+    else demoUsuarios.push(novo);
+    return;
+  }
+  if (!config.acessosSheetId) throw new Error("ACESSOS_SHEET_ID não configurado.");
+  const lista = await listarUsuarios(true);
+  const existente = lista.find((u) => u.login === dados.login);
+  const senhaHash = dados.senha ? await bcrypt.hash(dados.senha, 10) : existente?.senhaHash || "";
+  if (!senhaHash) throw new Error("Defina uma senha para o novo usuário.");
+  const linha = [
+    dados.login,
+    dados.nome,
+    dados.perfil === "master" ? "MASTER" : "SUPERVISOR",
+    dados.supervisores.join(", "),
+    senhaHash,
+    dados.ativo ? "SIM" : "NAO",
+  ];
+  if (existente?.linha) {
+    await updateRange(config.acessosSheetId, `'${config.abaUsuarios}'!A${existente.linha}:F${existente.linha}`, [linha]);
+  } else {
+    await appendRows(config.acessosSheetId, `'${config.abaUsuarios}'!A:F`, [linha]);
+  }
+  cacheUsuarios = null;
+}
+
+// ---------- sessão ----------
+
+export async function criarSessao(u: Usuario) {
+  const s: Sessao = { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo };
+  const token = await new SignJWT(s as unknown as Record<string, unknown>)
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("12h")
+    .sign(segredo());
+  (await cookies()).set(COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 12,
+  });
+}
+
+export async function encerrarSessao() {
+  (await cookies()).delete(COOKIE);
+}
+
+/** Lê a sessão e confere na lista de usuários (assim desativar/alterar vale na hora). */
+export async function getSessao(): Promise<Sessao | null> {
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, segredo());
+    const u = await acharUsuario(String(payload.login));
+    if (!u || !u.ativo) return null;
+    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo };
+  } catch {
+    return null;
+  }
+}
+
+export async function exigirSessao(): Promise<Sessao> {
+  const s = await getSessao();
+  if (!s) redirect("/login");
+  return s;
+}
+
+export async function exigirMaster(): Promise<Sessao> {
+  const s = await exigirSessao();
+  if (s.perfil !== "master") redirect("/");
+  return s;
+}
