@@ -288,7 +288,7 @@ export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancament
 
 // ======================= carga + cache =======================
 
-type Cache = { lancamentos: Lancamento[]; atualizadoEm: Date; erros: string[] };
+type Cache = { lancamentos: Lancamento[]; atualizadoEm: Date; erros: string[]; tentarDepois?: number };
 let cache: Cache | null = null;
 
 // Apelidos de supervisor (aba "Apelidos" da planilha Acessos Painel):
@@ -303,11 +303,13 @@ let apelidosEm = 0;
 /** Garante que os apelidos estão carregados (cache próprio, leve: só a aba Apelidos). */
 export async function garantirApelidos() {
   if (isDemo || Date.now() - apelidosEm < config.cacheMinutos * 60_000) return;
-  apelidos = await lerApelidos();
-  apelidosEm = Date.now();
+  const m = await lerApelidos();
+  if (m) apelidos = m;
+  // se falhou, mantém os apelidos anteriores e tenta de novo em 30s
+  apelidosEm = m ? Date.now() : Date.now() - config.cacheMinutos * 60_000 + 30_000;
 }
 
-async function lerApelidos() {
+async function lerApelidos(): Promise<Map<string, string> | null> {
   const m = new Map<string, string>();
   if (!config.acessosSheetId) return m;
   try {
@@ -318,7 +320,8 @@ async function lerApelidos() {
       if (de && para) m.set(de, para);
     }
   } catch (e) {
-    console.error("Sem aba Apelidos (ok):", e);
+    console.error("Falha lendo Apelidos:", e);
+    return null;
   }
   return m;
 }
@@ -331,29 +334,37 @@ function letra(i: number) {
 }
 
 /**
- * Lê só as colunas usadas pelo painel (achadas pelo nome do cabeçalho).
- * Devolve [cabeçalho, ...linhas] apenas com essas colunas — bem mais leve que ler a aba inteira.
+ * Lê só as colunas usadas pelo painel (achadas pelo nome do cabeçalho), de várias abas da
+ * mesma planilha, em apenas 2 pedidos ao Google (cabeçalhos + colunas). Isso economiza a cota
+ * de leituras por minuto do Google e deixa a carga bem mais leve.
  */
-async function lerColunas(sheetId: string, aba: string, nomes: string[], erros: string[]) {
+async function lerAbasColunas(sheetId: string, specs: { aba: string; nomes: string[] }[], erros: string[]): Promise<string[][][]> {
   try {
-    const [cab] = await batchGet(sheetId, [`'${aba}'!1:1`]);
-    const header = cab[0] || [];
-    const usados: number[] = [];
-    for (const nome of nomes) {
-      const i = header.findIndex((h) => norm(h) === norm(nome));
-      if (i >= 0 && !usados.includes(i)) usados.push(i);
-    }
-    if (!usados.length) return [];
-    const cols = await batchGet(sheetId, usados.map((i) => `'${aba}'!${letra(i)}2:${letra(i)}`), "COLUMNS");
-    const dados = cols.map((c) => (c[0] || []) as string[]);
-    const n = Math.max(0, ...dados.map((c) => c.length));
-    const linhas: string[][] = [usados.map((i) => header[i])];
-    for (let r = 0; r < n; r++) linhas.push(dados.map((c) => c[r] ?? ""));
-    return linhas;
+    const cabs = await batchGet(sheetId, specs.map((sp) => `'${sp.aba}'!1:1`));
+    const planos = specs.map((sp, k) => {
+      const header = cabs[k]?.[0] || [];
+      const usados: number[] = [];
+      for (const nome of sp.nomes) {
+        const i = header.findIndex((h) => norm(h) === norm(nome));
+        if (i >= 0 && !usados.includes(i)) usados.push(i);
+      }
+      return { header, usados };
+    });
+    const ranges = planos.flatMap((p, k) => p.usados.map((i) => `'${specs[k].aba}'!${letra(i)}2:${letra(i)}`));
+    const cols = ranges.length ? await batchGet(sheetId, ranges, "COLUMNS") : [];
+    let pos = 0;
+    return planos.map((p) => {
+      const dados = p.usados.map(() => ((cols[pos++] || [])[0] || []) as string[]);
+      if (!p.usados.length) return [];
+      const n = Math.max(0, ...dados.map((c) => c.length));
+      const linhas: string[][] = [p.usados.map((i) => p.header[i])];
+      for (let r = 0; r < n; r++) linhas.push(dados.map((c) => c[r] ?? ""));
+      return linhas;
+    });
   } catch (e) {
-    console.error(`Falha lendo ${aba}:`, e);
-    erros.push(`Não foi possível ler a aba "${aba}".`);
-    return [];
+    console.error(`Falha lendo abas ${specs.map((sp) => sp.aba).join(", ")}:`, e);
+    erros.push(`Não foi possível ler as abas: ${specs.map((sp) => sp.aba).join(", ")}.`);
+    return specs.map(() => []);
   }
 }
 
@@ -367,16 +378,20 @@ async function carregar(): Promise<Cache> {
   const erros: string[] = [];
   const v = config.vendasSheetId;
   const s = config.ndiSheetId;
-  const [mapaApelidos, pag, p150, pim, per, vpim, vind, apim, aind] = await Promise.all([
+  const [mapaApelidos, [pag, p150], [pim, per, vpim, vind, apim, aind]] = await Promise.all([
     lerApelidos(),
-    lerColunas(v, config.abaPagamentos, COL_PAGAMENTOS, erros),
-    lerColunas(v, config.abaPgtos150, COL_PGTOS150, erros),
-    lerColunas(s, config.abaPim, COL_NDI, erros),
-    lerColunas(s, config.abaPericia, COL_NDI, erros),
-    lerColunas(s, config.abaVitPim, COL_NDI, erros),
-    lerColunas(s, config.abaVitInd, COL_NDI, erros),
-    lerColunas(s, config.abaAdtPim, COL_ADT, erros),
-    lerColunas(s, config.abaAdtInd, COL_ADT, erros),
+    lerAbasColunas(v, [
+      { aba: config.abaPagamentos, nomes: COL_PAGAMENTOS },
+      { aba: config.abaPgtos150, nomes: COL_PGTOS150 },
+    ], erros),
+    lerAbasColunas(s, [
+      { aba: config.abaPim, nomes: COL_NDI },
+      { aba: config.abaPericia, nomes: COL_NDI },
+      { aba: config.abaVitPim, nomes: COL_NDI },
+      { aba: config.abaVitInd, nomes: COL_NDI },
+      { aba: config.abaAdtPim, nomes: COL_ADT },
+      { aba: config.abaAdtInd, nomes: COL_ADT },
+    ], erros),
   ]);
   const lancamentos = [
     ...montarPagamentos(pag, p150),
@@ -387,19 +402,28 @@ async function carregar(): Promise<Cache> {
     ...montarAdiantamento(apim, "adt_pim"),
     ...montarAdiantamento(aind, "adt_ind"),
   ].sort((a, b) => b.dataVenda.localeCompare(a.dataVenda));
-  apelidos = mapaApelidos;
-  apelidosEm = Date.now();
+  if (mapaApelidos) {
+    apelidos = mapaApelidos;
+    apelidosEm = Date.now();
+  }
   for (const l of lancamentos) l.supervisor = apelidar(l.supervisor);
   return { lancamentos, atualizadoEm: new Date(), erros };
 }
 
 export async function getDados(forcar = false): Promise<Cache> {
   const validade = config.cacheMinutos * 60_000;
-  const fresco = cache && Date.now() - cache.atualizadoEm.getTime() < validade;
-  if (cache && fresco && !forcar) return cache;
+  const valeAte = cache ? (cache.tentarDepois ?? cache.atualizadoEm.getTime() + validade) : 0;
+  if (cache && Date.now() < valeAte && !forcar) return cache;
   if (!carregando) {
     carregando = carregar()
-      .then((c) => (cache = c))
+      .then((c) => {
+        if (c.erros.length) {
+          // falhou: mantém os últimos dados bons (sem aviso) e tenta de novo em 30s
+          if (cache && cache.lancamentos.length) return (cache = { ...cache, tentarDepois: Date.now() + 30_000 });
+          c.tentarDepois = Date.now() + 30_000;
+        }
+        return (cache = c);
+      })
       .finally(() => (carregando = null));
   }
   if (cache && !forcar) return cache; // devolve o último enquanto atualiza em segundo plano
