@@ -115,7 +115,8 @@ export function agrupar(linhas: LinhaProd[], chave: (l: LinhaProd) => string) {
     if (!m.has(k)) m.set(k, { ...somaVazia(), nome: k, sup: l.supervisor });
     somar(m.get(k)!, l);
   }
-  return [...m.values()].sort((a, b) => b.total - a.total);
+  // mesma ordem do Power BI: total de vidas (empate: R$ total)
+  return [...m.values()].sort((a, b) => b.vidas - a.vidas || b.total - a.total);
 }
 
 export { norm };
