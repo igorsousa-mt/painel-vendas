@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { exigirSessao } from "@/lib/auth";
-import { getDados, apelidar } from "@/lib/data";
+import { garantirApelidos, apelidar } from "@/lib/data";
 import { getProducao, agrupar, somar, somaVazia, type LinhaProd } from "@/lib/producao";
 import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
@@ -15,7 +15,7 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 export default async function Producao({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sessao = await exigirSessao();
   const sp = await searchParams;
-  await getDados(); // carrega os apelidos de supervisor
+  await garantirApelidos(); // nomes unificados de supervisor
   const prod = await getProducao();
   const master = sessao.perfil === "master";
 
@@ -52,6 +52,11 @@ export default async function Producao({ searchParams }: { searchParams: Promise
     [...new Set(filtrar(doPeriodo, [campo]).map(get).filter(Boolean))].sort();
 
   const ranking = agrupar(linhas, (l) => (visao === "supervisor" ? l.supervisor : l.vendedor));
+  const LIMITE = 100;
+  const mostrarTodos = sp.todos === "1";
+  const rankingVis = mostrarTodos ? ranking : ranking.slice(0, LIMITE);
+  const listaVend = opcoes("vendedor", (l) => l.vendedor);
+  const vendOpcoes = listaVend.length > 300 && !f.supervisor && !f.vendedor ? [] : listaVend;
   const top3 = ranking.slice(0, 3);
 
   // mês a mês (ano selecionado, mesmos filtros)
@@ -101,8 +106,8 @@ export default async function Producao({ searchParams }: { searchParams: Promise
               <select name="praca" defaultValue={f.praca}><option value="">Todos</option>
                 {opcoes("praca", (l) => l.praca).map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
             <div><label>Vendedor</label>
-              <select name="vendedor" defaultValue={f.vendedor}><option value="">Todos</option>
-                {opcoes("vendedor", (l) => l.vendedor).map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
+              <select name="vendedor" defaultValue={f.vendedor}><option value="">{vendOpcoes.length ? "Todos" : "Todos (escolha um supervisor)"}</option>
+                {vendOpcoes.map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
             <div className="acao"><button className="btn" type="submit">Filtrar</button></div>
           </AutoForm>
         </div>
@@ -155,7 +160,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
               </tr>
             </thead>
             <tbody>
-              {ranking.map((r, i) => (
+              {rankingVis.map((r, i) => (
                 <tr key={r.nome}>
                   <td className="r num so-pc">{i + 1}</td>
                   <td className="lead">
@@ -191,6 +196,12 @@ export default async function Producao({ searchParams }: { searchParams: Promise
             </tbody>
           </table>
           {ranking.length === 0 && <div className="vazio">Nenhuma produção com esses filtros.</div>}
+          {!mostrarTodos && ranking.length > LIMITE && (
+            <div className="paginacao">
+              <span className="muted">Mostrando os {LIMITE} primeiros de {int(ranking.length)}</span>
+              <div className="bts"><Link href={link({ todos: "1" })}>Mostrar todos</Link></div>
+            </div>
+          )}
         </div>
 
         <div className="rodape-info">
