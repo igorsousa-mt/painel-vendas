@@ -40,7 +40,7 @@ function masterFixo(): Usuario | null {
 
 export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
   if (isDemo) return demoUsuarios;
-  if (!forcar && cacheUsuarios && Date.now() - cacheUsuarios.em < 60_000) return cacheUsuarios.lista;
+  if (!forcar && cacheUsuarios && Date.now() - cacheUsuarios.em < 5 * 60_000) return cacheUsuarios.lista;
   let lista: Usuario[] = [];
   if (config.acessosSheetId) {
     const [rows] = await batchGet(config.acessosSheetId, [`'${config.abaUsuarios}'!A2:F`]);
