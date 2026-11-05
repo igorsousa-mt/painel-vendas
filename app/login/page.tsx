@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { getDados } from "@/lib/data";
+import { getProducao } from "@/lib/producao";
 import { verificarLogin, criarSessao, getSessao } from "@/lib/auth";
 import { isDemo } from "@/lib/config";
 
@@ -14,6 +17,11 @@ async function entrar(formData: FormData) {
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
   if (await getSessao()) redirect("/");
+  // já começa a carregar as planilhas enquanto a pessoa digita a senha
+  after(async () => {
+    await getDados().catch(() => {});
+    await getProducao().catch(() => {});
+  });
   const { erro } = await searchParams;
   return (
     <div className="login-pg">
