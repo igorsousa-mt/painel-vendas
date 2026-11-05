@@ -290,6 +290,30 @@ export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancament
 
 type Cache = { lancamentos: Lancamento[]; atualizadoEm: Date; erros: string[] };
 let cache: Cache | null = null;
+
+// Apelidos de supervisor (aba "Apelidos" da planilha Acessos Painel):
+// coluna A = nome como aparece nas planilhas, coluna B = nome único usado no painel.
+let apelidos = new Map<string, string>();
+export function apelidar(nome: string) {
+  const n = norm(nome);
+  return apelidos.get(n) || n;
+}
+
+async function lerApelidos() {
+  const m = new Map<string, string>();
+  if (!config.acessosSheetId) return m;
+  try {
+    const [rows] = await batchGet(config.acessosSheetId, [`'Apelidos'!A2:B`]);
+    for (const r of rows) {
+      const de = norm(r[0]);
+      const para = norm(r[1]);
+      if (de && para) m.set(de, para);
+    }
+  } catch (e) {
+    console.error("Sem aba Apelidos (ok):", e);
+  }
+  return m;
+}
 let carregando: Promise<Cache> | null = null;
 
 async function lerAba(sheetId: string, aba: string, ate: string, erros: string[]) {
@@ -308,7 +332,8 @@ async function carregar(): Promise<Cache> {
   const erros: string[] = [];
   const v = config.vendasSheetId;
   const s = config.ndiSheetId;
-  const [pag, p150, pim, per, vpim, vind, apim, aind] = await Promise.all([
+  const [mapaApelidos, pag, p150, pim, per, vpim, vind, apim, aind] = await Promise.all([
+    lerApelidos(),
     lerAba(v, config.abaPagamentos, "AG", erros),
     lerAba(v, config.abaPgtos150, "AE", erros),
     lerAba(s, config.abaPim, "X", erros),
@@ -327,6 +352,8 @@ async function carregar(): Promise<Cache> {
     ...montarAdiantamento(apim, "adt_pim"),
     ...montarAdiantamento(aind, "adt_ind"),
   ].sort((a, b) => b.dataVenda.localeCompare(a.dataVenda));
+  apelidos = mapaApelidos;
+  for (const l of lancamentos) l.supervisor = apelidar(l.supervisor);
   return { lancamentos, atualizadoEm: new Date(), erros };
 }
 
