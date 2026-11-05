@@ -287,7 +287,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                         {brl(l.valor)}
                         {l.percentual && <div className="muted small">{l.percentual}</div>}
                       </td>
-                      <td data-r="Status"><Selo s={l.status} />{l.statusTexto && !TRIVIAL.has(norm2(l.statusTexto)) && <div className="muted small">{l.statusTexto}</div>}</td>
+                      <td data-r="Status"><Selo s={l.status} /></td>
                       <td data-r="Parcelas"><Parcelas l={l} /></td>
                       <td className="num" data-r="Pago em">{dataBR(l.dataPgto)}</td>
                     </tr>
