@@ -1,5 +1,5 @@
 import type { Lancamento, StatusKey, FonteKey } from "./data";
-import { norm, STATUS, FONTES } from "./data";
+import { norm, STATUS, FONTES, apelidar } from "./data";
 import type { Sessao } from "./auth";
 
 export type Filtros = {
@@ -30,7 +30,7 @@ export function lerFiltros(sp: Record<string, string | string[] | undefined>, me
 /** O que o usuário pode ver: master vê tudo; supervisor só os seus. */
 export function visiveis(todos: Lancamento[], s: Sessao) {
   if (s.perfil === "master") return todos;
-  const meus = new Set(s.supervisores.map(norm));
+  const meus = new Set(s.supervisores.map(apelidar));
   return todos.filter((l) => meus.has(l.supervisor));
 }
 
