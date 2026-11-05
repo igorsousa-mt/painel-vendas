@@ -299,6 +299,14 @@ export function apelidar(nome: string) {
   return apelidos.get(n) || n;
 }
 
+let apelidosEm = 0;
+/** Garante que os apelidos estão carregados (cache próprio, leve: só a aba Apelidos). */
+export async function garantirApelidos() {
+  if (isDemo || Date.now() - apelidosEm < config.cacheMinutos * 60_000) return;
+  apelidos = await lerApelidos();
+  apelidosEm = Date.now();
+}
+
 async function lerApelidos() {
   const m = new Map<string, string>();
   if (!config.acessosSheetId) return m;
@@ -353,6 +361,7 @@ async function carregar(): Promise<Cache> {
     ...montarAdiantamento(aind, "adt_ind"),
   ].sort((a, b) => b.dataVenda.localeCompare(a.dataVenda));
   apelidos = mapaApelidos;
+  apelidosEm = Date.now();
   for (const l of lancamentos) l.supervisor = apelidar(l.supervisor);
   return { lancamentos, atualizadoEm: new Date(), erros };
 }
