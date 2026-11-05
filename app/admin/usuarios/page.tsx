@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { exigirMaster, listarUsuarios, salvarUsuario, type Perfil } from "@/lib/auth";
-import { getDados, norm } from "@/lib/data";
+import { getDados, norm, apelidar } from "@/lib/data";
 import { config, isDemo } from "@/lib/config";
 import { titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
@@ -50,8 +50,8 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
     contagem.get(l.supervisor)!.add(l.vendedor);
   }
   const supsPlanilha = [...contagem.entries()].sort((a, b) => b[1].size - a[1].size);
-  const marcados = new Set(editando?.supervisores || []);
-  const semAcesso = supsPlanilha.filter(([s]) => !usuarios.some((u) => u.ativo && u.supervisores.includes(s)));
+  const marcados = new Set((editando?.supervisores || []).map(apelidar));
+  const semAcesso = supsPlanilha.filter(([s]) => !usuarios.some((u) => u.ativo && u.supervisores.map(apelidar).includes(s)));
   const m = msg ? MSG[msg] : null;
 
   return (
@@ -84,7 +84,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                       <td className="lead nome">{u.login}</td>
                       <td data-r="Nome">{u.nome}</td>
                       <td data-r="Perfil">{u.perfil === "master" ? "Master" : "Supervisor"}</td>
-                      <td data-r="Supervisores" className="small">{u.perfil === "master" ? "Todos" : u.supervisores.map(titulo).join(", ") || "—"}</td>
+                      <td data-r="Supervisores" className="small">{u.perfil === "master" ? "Todos" : [...new Set(u.supervisores.map(apelidar))].map(titulo).join(", ") || "—"}</td>
                       <td>{u.ativo ? <span className="selo c-verde">Ativo</span> : <span className="selo c-cinza">Inativo</span>}</td>
                       <td><Link href={`/admin/usuarios?editar=${encodeURIComponent(u.login)}`}>Editar</Link></td>
                     </tr>
