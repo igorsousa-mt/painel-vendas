@@ -21,10 +21,10 @@ export default async function Producao({ searchParams }: { searchParams: Promise
 
   // o que este login pode ver
   let base: LinhaProd[] = prod.linhas;
-  if (!master) {
-    const meus = new Set(sessao.supervisores.map(apelidar));
-    base = base.filter((l) => meus.has(l.supervisor));
-  }
+  const meus = new Set(sessao.supervisores.map(apelidar));
+  if (!master) base = base.filter((l) => meus.has(l.supervisor));
+  // login de um supervisor só: não faz sentido ranking/top 3 de supervisores
+  const soEquipe = !master && meus.size <= 1;
 
   const hoje = new Date();
   const anos = [...new Set(base.map((l) => l.mes.slice(0, 4)))].sort().reverse();
@@ -32,7 +32,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   const ref = new Date(hoje.getFullYear(), hoje.getMonth() - (hoje.getDate() <= 10 ? 1 : 0), 1);
   const ano = sp.ano && anos.includes(sp.ano) ? sp.ano : String(ref.getFullYear());
   const mes = sp.mes ?? String(ref.getMonth() + 1);
-  const visao = sp.visao === "vendedor" || sp.visao === "supervisor" ? sp.visao : master ? "supervisor" : "vendedor";
+  const visao = soEquipe ? "vendedor" : sp.visao === "vendedor" || sp.visao === "supervisor" ? sp.visao : master ? "supervisor" : "vendedor";
   const f = { classificacao: sp.classificacao || "", supervisor: sp.supervisor || "", praca: sp.praca || "", vendedor: sp.vendedor || "" };
 
   const filtrar = (ls: LinhaProd[], ignorar: string[] = []) =>
@@ -79,10 +79,16 @@ export default async function Producao({ searchParams }: { searchParams: Promise
         {isDemo && <div className="aviso demo"><b>Modo demonstração</b> — dados fictícios.</div>}
         {prod.erros.map((e) => <div key={e} className="aviso erro">{e}</div>)}
 
-        <div className="fontes">
-          <Link href={link({ visao: "supervisor" })} className={visao === "supervisor" ? "ativo" : ""}>Produção por supervisor</Link>
-          <Link href={link({ visao: "vendedor" })} className={visao === "vendedor" ? "ativo" : ""}>Produção por vendedor</Link>
-        </div>
+        {soEquipe ? (
+          <div className="secao-titulo" style={{ marginTop: 0 }}>
+            <h2>Produção da equipe{meus.size ? ` · ${titulo([...meus][0])}` : ""}</h2>
+          </div>
+        ) : (
+          <div className="fontes">
+            <Link href={link({ visao: "supervisor" })} className={visao === "supervisor" ? "ativo" : ""}>Produção por supervisor</Link>
+            <Link href={link({ visao: "vendedor" })} className={visao === "vendedor" ? "ativo" : ""}>Produção por vendedor</Link>
+          </div>
+        )}
 
         <div className="card card-pad">
           <AutoForm className="filtros filtros-prod">
@@ -121,7 +127,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
 
         <div className="prod-grid">
           <div>
-            <div className="secao-titulo"><h2>Top 3 {visao}</h2><span className="muted small">{mes === "todos" ? ano : `${MESES[Number(mes) - 1]}/${ano}`}</span></div>
+            <div className="secao-titulo"><h2>Top 3 {visao === "supervisor" ? "supervisores" : "vendedores"}</h2><span className="muted small">{mes === "todos" ? ano : `${MESES[Number(mes) - 1]}/${ano}`}</span></div>
             <div className="card card-pad podio">
               {top3.length === 0 && <span className="muted">Sem produção no período.</span>}
               {top3.map((r, i) => (
@@ -170,7 +176,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
                     ) : (
                       <span className="nome">{titulo(r.nome)}</span>
                     )}
-                    {visao === "vendedor" && !f.supervisor && <div className="muted small">{titulo(r.sup)}</div>}
+                    {visao === "vendedor" && !f.supervisor && !soEquipe && <div className="muted small">{titulo(r.sup)}</div>}
                   </td>
                   <td className="r num" data-r="Vidas IND">{int(r.ind)}</td>
                   <td className="r num" data-r="Vidas PIM">{int(r.pim)}</td>
