@@ -26,12 +26,15 @@ const BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 export async function batchGet(sheetId: string, ranges: string[], majorDimension: "ROWS" | "COLUMNS" = "ROWS"): Promise<string[][][]> {
   const qs = new URLSearchParams({ valueRenderOption: "FORMATTED_VALUE", majorDimension });
   ranges.forEach((r) => qs.append("ranges", r));
-  const res = await fetch(`${BASE}/${sheetId}/values:batchGet?${qs}`, {
-    headers: await authHeader(),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
-  const json = await res.json();
+  // se o Google pedir para esperar (limite por minuto), tenta de novo algumas vezes
+  let res: Response | null = null;
+  for (const espera of [0, 2000, 6000]) {
+    if (espera) await new Promise((r) => setTimeout(r, espera));
+    res = await fetch(`${BASE}/${sheetId}/values:batchGet?${qs}`, { headers: await authHeader(), cache: "no-store" });
+    if (res.status !== 429 && res.status < 500) break;
+  }
+  if (!res!.ok) throw new Error(`Google Sheets ${res!.status}: ${await res!.text()}`);
+  const json = await res!.json();
   return (json.valueRanges || []).map((v: { values?: string[][] }) => v.values || []);
 }
 
