@@ -16,6 +16,9 @@ export const config = {
   abaAdtPim: process.env.ABA_ADT_PIM || "ADIANT. PIM",
   abaAdtInd: process.env.ABA_ADT_IND || "ADIANT. IND",
 
+  // Planilha "BASES IND, PIM E CONFIRMAÇÃO" (mesma base do Power BI de produção)
+  producaoSheetId: process.env.PRODUCAO_SHEET_ID || "1hqr9GdFKfnlgxa6aE8k09nKBsBPJtDi3LHf_uQP0ryQ",
+
   // Planilha separada onde ficam os logins dos supervisores (aba "Usuarios")
   acessosSheetId: process.env.ACESSOS_SHEET_ID || "",
   abaUsuarios: process.env.ABA_USUARIOS || "Usuarios",
