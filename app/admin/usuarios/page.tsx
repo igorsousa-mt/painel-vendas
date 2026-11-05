@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { exigirMaster, listarUsuarios, salvarUsuario, type Perfil } from "@/lib/auth";
 import { getDados, norm, apelidar } from "@/lib/data";
+import { getProducao } from "@/lib/producao";
 import { config, isDemo } from "@/lib/config";
 import { titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
@@ -40,12 +41,13 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
   const sessao = await exigirMaster();
   const { editar, msg } = await searchParams;
   const [usuarios, dados] = await Promise.all([listarUsuarios(true), getDados()]);
+  const prod = await getProducao();
   const editando = usuarios.find((u) => u.login === editar);
 
   // supervisores encontrados nas planilhas, com nº de vendedores
   const contagem = new Map<string, Set<string>>();
-  for (const l of dados.lancamentos) {
-    if (!l.supervisor) continue;
+  for (const l of [...dados.lancamentos, ...prod.linhas]) {
+    if (!l.supervisor || l.supervisor === "SEM SUPERVISOR") continue;
     if (!contagem.has(l.supervisor)) contagem.set(l.supervisor, new Set());
     contagem.get(l.supervisor)!.add(l.vendedor);
   }
