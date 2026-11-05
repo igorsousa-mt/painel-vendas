@@ -324,16 +324,43 @@ async function lerApelidos() {
 }
 let carregando: Promise<Cache> | null = null;
 
-async function lerAba(sheetId: string, aba: string, ate: string, erros: string[]) {
+function letra(i: number) {
+  let s = "";
+  for (i = i + 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+}
+
+/**
+ * Lê só as colunas usadas pelo painel (achadas pelo nome do cabeçalho).
+ * Devolve [cabeçalho, ...linhas] apenas com essas colunas — bem mais leve que ler a aba inteira.
+ */
+async function lerColunas(sheetId: string, aba: string, nomes: string[], erros: string[]) {
   try {
-    const [rows] = await batchGet(sheetId, [`'${aba}'!A1:${ate}`]);
-    return rows;
+    const [cab] = await batchGet(sheetId, [`'${aba}'!1:1`]);
+    const header = cab[0] || [];
+    const usados: number[] = [];
+    for (const nome of nomes) {
+      const i = header.findIndex((h) => norm(h) === norm(nome));
+      if (i >= 0 && !usados.includes(i)) usados.push(i);
+    }
+    if (!usados.length) return [];
+    const cols = await batchGet(sheetId, usados.map((i) => `'${aba}'!${letra(i)}2:${letra(i)}`), "COLUMNS");
+    const dados = cols.map((c) => (c[0] || []) as string[]);
+    const n = Math.max(0, ...dados.map((c) => c.length));
+    const linhas: string[][] = [usados.map((i) => header[i])];
+    for (let r = 0; r < n; r++) linhas.push(dados.map((c) => c[r] ?? ""));
+    return linhas;
   } catch (e) {
     console.error(`Falha lendo ${aba}:`, e);
     erros.push(`Não foi possível ler a aba "${aba}".`);
     return [];
   }
 }
+
+const COL_PAGAMENTOS = ["Transferencia", "Data Status", "Supervisor", "Valor Vendedor", "Filial", "Auditoria", "Cod. Vendedor", "Vendedor", "Status", "Valor Contrato", "Data Solicitação", "Contrato", "Cliente", "Repique", "%", "Ref"];
+const COL_PGTOS150 = ["Contrato", "Cod. Vendedor", "2ª PARCELA", "VALOR 2", "3ª PARCELA", "VALOR 3", "Status 2ª", "Status 3ª", "Data Venda", "CPF"];
+const COL_NDI = ["VENDEDOR", "CD USUARIO", "STATUS DE PGTO", "STATUS PG", "VENCIMENTO", "VL COMISSAO", "VL PAGO", "EMPRESA", "NM USUARIO", "CD VENDEDOR", "SUPERVISOR", "FILIAL", "PARCELA", "%", "VL BASE", "DATA DE PGTO", "DT PG 8ª", "REPIQUE/USUARIO ANT."];
+const COL_ADT = ["SUPERVISOR", "VENDEDOR", "CD USUARIO", "NM USUARIO", "VL PAGO", "VL TOTAL", "REPIQUE", "DATA DE PGTO", "STATUS"];
 
 async function carregar(): Promise<Cache> {
   if (isDemo) return { lancamentos: gerarDemo(), atualizadoEm: new Date(), erros: [] };
@@ -342,14 +369,14 @@ async function carregar(): Promise<Cache> {
   const s = config.ndiSheetId;
   const [mapaApelidos, pag, p150, pim, per, vpim, vind, apim, aind] = await Promise.all([
     lerApelidos(),
-    lerAba(v, config.abaPagamentos, "AG", erros),
-    lerAba(v, config.abaPgtos150, "AE", erros),
-    lerAba(s, config.abaPim, "X", erros),
-    lerAba(s, config.abaPericia, "X", erros),
-    lerAba(s, config.abaVitPim, "V", erros),
-    lerAba(s, config.abaVitInd, "U", erros),
-    lerAba(s, config.abaAdtPim, "J", erros),
-    lerAba(s, config.abaAdtInd, "I", erros),
+    lerColunas(v, config.abaPagamentos, COL_PAGAMENTOS, erros),
+    lerColunas(v, config.abaPgtos150, COL_PGTOS150, erros),
+    lerColunas(s, config.abaPim, COL_NDI, erros),
+    lerColunas(s, config.abaPericia, COL_NDI, erros),
+    lerColunas(s, config.abaVitPim, COL_NDI, erros),
+    lerColunas(s, config.abaVitInd, COL_NDI, erros),
+    lerColunas(s, config.abaAdtPim, COL_ADT, erros),
+    lerColunas(s, config.abaAdtInd, COL_ADT, erros),
   ]);
   const lancamentos = [
     ...montarPagamentos(pag, p150),
