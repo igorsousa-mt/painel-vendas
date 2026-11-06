@@ -6,7 +6,7 @@ import { parseData, parseNum, apelidar } from "./data";
 
 export const ABA_ORC = "Hapvida Orcamentos";
 export const ABA_COLETA = "Hapvida Coleta";
-export const CAB_ORC = ["Praça", "Nome praça", "Orçamento", "Cod. vendedor", "Vendedor", "CPF", "Beneficiário", "Titular/Responsável", "Status", "Data status", "Data envio", "Plano", "Valor", "Origem", "Dependentes", "Vidas"];
+export const CAB_ORC = ["Praça", "Nome praça", "Orçamento", "Cod. vendedor", "Vendedor", "CPF", "Beneficiário", "Titular/Responsável", "Status", "Data status", "Data envio", "Plano", "Valor", "Origem", "Dependentes", "Vidas", "Supervisor"];
 
 export type Etapa = "digitacao" | "cliente" | "pagamento" | "auditoria" | "processado" | "cancelado";
 export const ETAPAS: Record<Etapa, { label: string; cor: string; dica: string }> = {
@@ -50,12 +50,12 @@ export type Coleta = { em: string; inicio: string; fim: string; pracas: { codigo
 type Cache = { linhas: Orcamento[]; coleta: Coleta | null; em: number; erro?: string };
 let cache: Cache | null = null;
 
-/** Lê da planilha (cache de 5 min). `supDe` diz o supervisor de cada código de vendedor. */
-export async function getOrcamentos(supDe: (cod: string) => string, forcar = false): Promise<Cache> {
+/** Lê da planilha (cache de 5 min). O supervisor já vem gravado na coleta (coluna Q). */
+export async function getOrcamentos(forcar = false): Promise<Cache> {
   if (isDemo || !config.acessosSheetId) return { linhas: [], coleta: null, em: Date.now() };
   if (cache && !forcar && Date.now() - cache.em < config.cacheMinutos * 60_000) return cache;
   try {
-    const [rows, meta] = await batchGet(config.acessosSheetId, [`'${ABA_ORC}'!A2:P`, `'${ABA_COLETA}'!A1:B2`]);
+    const [rows, meta] = await batchGet(config.acessosSheetId, [`'${ABA_ORC}'!A2:Q`, `'${ABA_COLETA}'!A1:B2`]);
     const linhas: Orcamento[] = rows
       .filter((r) => r[2])
       .map((r) => {
@@ -66,7 +66,7 @@ export async function getOrcamentos(supDe: (cod: string) => string, forcar = fal
           orcamento: String(r[2] || ""),
           codVendedor: String(r[3] || "").trim(),
           vendedor: String(r[4] || "").trim(),
-          supervisor: supDe(String(r[3] || "").trim()),
+          supervisor: apelidar(String(r[16] || "") || "SEM SUPERVISOR"),
           cpf: String(r[5] || ""),
           beneficiario: String(r[6] || ""),
           status: String(r[8] || ""),
@@ -91,19 +91,23 @@ export async function getOrcamentos(supDe: (cod: string) => string, forcar = fal
 }
 
 /** Grava o resultado do robô. Praças que falharam mantêm as linhas da coleta anterior. */
-export async function gravarColeta(dados: { coletadoEm: string; inicio: string; fim: string; pracas: Coleta["pracas"]; linhas: string[][] }) {
+export async function gravarColeta(dados: { coletadoEm: string; inicio: string; fim: string; pracas: Coleta["pracas"]; linhas: string[][] }, supDe: (cod: string) => string) {
   const id = config.acessosSheetId;
   await garantirAba(id, ABA_ORC);
   await garantirAba(id, ABA_COLETA);
   const falharam = new Set(dados.pracas.filter((p) => !p.ok).map((p) => p.codigo));
   let manter: string[][] = [];
   if (falharam.size) {
-    const [antigas] = await batchGet(id, [`'${ABA_ORC}'!A2:P`]);
+    const [antigas] = await batchGet(id, [`'${ABA_ORC}'!A2:Q`]);
     manter = antigas.filter((r) => falharam.has(String(r[0])));
   }
-  const novas = dados.linhas.map((r) => CAB_ORC.map((_, i) => String(r[i] ?? "")));
+  const novas = dados.linhas.map((r) => {
+    const l = CAB_ORC.map((_, i) => String(r[i] ?? ""));
+    l[16] = supDe(String(r[3] ?? "").trim());
+    return l;
+  });
   const todas = [CAB_ORC, ...novas, ...manter];
-  await clearRange(id, `'${ABA_ORC}'!A:P`);
+  await clearRange(id, `'${ABA_ORC}'!A:Q`);
   await updateRange(id, `'${ABA_ORC}'!A1`, todas);
   const coleta: Coleta = { em: dados.coletadoEm, inicio: dados.inicio, fim: dados.fim, pracas: dados.pracas };
   await updateRange(id, `'${ABA_COLETA}'!A1:B2`, [["Coleta (JSON)", "Atualizado em"], [JSON.stringify(coleta), new Date(dados.coletadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })]]);
