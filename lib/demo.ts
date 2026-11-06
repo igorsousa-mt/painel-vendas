@@ -68,6 +68,7 @@ export function gerarDemo(): Lancamento[] {
       dataVenda: iso,
       mes: iso.slice(0, 7),
       dataPgto: status === "pago" ? iso : "",
+      dataPrevista: status === "programado" ? new Date(hoje + 3 * 86400000).toISOString().slice(0, 10) : "",
       status,
       statusTexto: status.toUpperCase(),
       repique: status === "repique",
