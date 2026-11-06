@@ -18,7 +18,8 @@ export type LinhaProd = {
   valor: number;
 };
 
-type Cache = { linhas: LinhaProd[]; em: Date; erros: string[]; tentarDepois?: number };
+export type InfoVendedor = { sup: string; praca: string; classe: string; nome: string };
+type Cache = { linhas: LinhaProd[]; vend: Map<string, InfoVendedor>; em: Date; erros: string[]; tentarDepois?: number };
 let cache: Cache | null = null;
 let carregando: Promise<Cache> | null = null;
 
@@ -42,7 +43,7 @@ function demo(): LinhaProd[] {
 }
 
 async function carregar(): Promise<Cache> {
-  if (isDemo) return { linhas: demo(), em: new Date(), erros: [] };
+  if (isDemo) return { linhas: demo(), vend: new Map(), em: new Date(), erros: [] };
   const id = config.producaoSheetId;
   const erros: string[] = [];
   // as 4 abas num pedido só (economiza a cota de leituras por minuto do Google)
@@ -54,7 +55,7 @@ async function carregar(): Promise<Cache> {
     erros.push("Não foi possível ler a planilha de produção (BASES IND, PIM E CONFIRMAÇÃO).");
   }
 
-  const vend = new Map<string, { sup: string; praca: string; classe: string; nome: string }>();
+  const vend = new Map<string, InfoVendedor>();
   for (const r of tab.slice(1)) {
     const cod = String(r[1] || "").trim();
     if (cod) vend.set(cod, { nome: String(r[0] || "").trim(), sup: apelidar(r[2] || ""), praca: String(r[3] || "").trim(), classe: String(r[4] || "").trim() });
@@ -83,7 +84,7 @@ async function carregar(): Promise<Cache> {
   add(ind, "ind");
   add(emp, "pim");
   add(pme, "pme");
-  return { linhas, em: new Date(), erros };
+  return { linhas, vend, em: new Date(), erros };
 }
 
 export async function getProducao(forcar = false): Promise<Cache> {
