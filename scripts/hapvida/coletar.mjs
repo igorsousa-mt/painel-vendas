@@ -121,8 +121,8 @@ async function coletarPraca(codigo, senha, inicio, fim) {
   };
   const linhas = [];
   for (const r of rows.slice(iCab + 1)) {
-    const orc = String(r[ix.orc] || "").trim();
-    if (!/^\d+$/.test(orc)) continue;
+    const orc = String(r[ix.orc] || "").replace(/\D/g, "");
+    if (!orc || !String(r[ix.cod] || "").trim()) continue;
     const stData = String(r[ix.st] || "").trim();
     const m = stData.match(/^(.*?)\s*(\d{2}\/\d{2}\/\d{4})?$/);
     const g = (k) => (ix[k] >= 0 ? String(r[ix[k]] ?? "").trim() : "");
@@ -168,7 +168,7 @@ await Promise.all(
           const r = await coletarPraca(p.codigo, p.senha, inicio, fim);
           resultado.linhas.push(...r.linhas);
           resultado.pracas.push({ codigo: p.codigo, nome: NOMES[p.codigo] || p.codigo, ok: true, total: r.total, lidas: r.linhas.length });
-          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.linhas.length} orçamentos (${Math.round((Date.now() - t0) / 1000)}s)`);
+          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.linhas.length} de ${r.total} orçamentos (${Math.round((Date.now() - t0) / 1000)}s)`);
           ultimoErro = "";
           break;
         } catch (e) {
