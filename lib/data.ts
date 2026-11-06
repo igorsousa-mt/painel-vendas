@@ -57,7 +57,8 @@ export type Lancamento = {
   valorPago: number;
   dataVenda: string; // yyyy-mm-dd (NE: data venda/solicitação; SP: vencimento)
   mes: string; // yyyy-mm, usado no filtro de período
-  dataPgto: string; // yyyy-mm-dd
+  dataPgto: string; // yyyy-mm-dd (quando pagamos o vendedor)
+  dataPrevista: string; // yyyy-mm-dd (pagamento programado, para os "a pagar")
   status: StatusKey;
   statusTexto: string; // texto original da planilha
   repique: boolean;
@@ -188,6 +189,8 @@ export function montarPagamentos(pag: string[][], p150: string[][]): Lancamento[
       dataVenda,
       mes: dataVenda.slice(0, 7) || refParaMes(g("Ref")),
       dataPgto: st === "pago" ? parseData(g("Data Status")) : "",
+      // só os já programados têm data; "em auditoria" ainda não foi programado
+      dataPrevista: st === "programado" ? parseData(g("Vencimento")) : "",
       status: st,
       statusTexto: transf || g("Status") || g("Auditoria"),
       repique: norm(g("Repique")).startsWith("S"),
@@ -234,6 +237,7 @@ export function montarNdi(rows: string[][], fonte: FonteKey): Lancamento[] {
       dataVenda: venc,
       mes: venc.slice(0, 7),
       dataPgto: parseData(g("DATA DE PGTO") || g("DT PG 8ª")),
+      dataPrevista: "",
       status: st,
       statusTexto: stTxt,
       repique: norm(g("REPIQUE/USUARIO ANT.")).startsWith("S"),
@@ -276,6 +280,7 @@ export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancament
       dataVenda: dt,
       mes: dt.slice(0, 7),
       dataPgto: st === "pago" ? dt : "",
+      dataPrevista: "",
       status: st,
       statusTexto: stTxt,
       repique: norm(g("REPIQUE")).startsWith("S"),
@@ -368,7 +373,7 @@ async function lerAbasColunas(sheetId: string, specs: { aba: string; nomes: stri
   }
 }
 
-const COL_PAGAMENTOS = ["Transferencia", "Data Status", "Supervisor", "Valor Vendedor", "Filial", "Auditoria", "Cod. Vendedor", "Vendedor", "Status", "Valor Contrato", "Data Solicitação", "Contrato", "Cliente", "Repique", "%", "Ref"];
+const COL_PAGAMENTOS = ["Transferencia", "Data Status", "Supervisor", "Valor Vendedor", "Filial", "Auditoria", "Cod. Vendedor", "Vendedor", "Status", "Valor Contrato", "Data Solicitação", "Contrato", "Cliente", "Repique", "%", "Ref", "Vencimento"];
 const COL_PGTOS150 = ["Contrato", "Cod. Vendedor", "2ª PARCELA", "VALOR 2", "3ª PARCELA", "VALOR 3", "Status 2ª", "Status 3ª", "Data Venda", "CPF"];
 const COL_NDI = ["VENDEDOR", "CD USUARIO", "STATUS DE PGTO", "STATUS PG", "VENCIMENTO", "VL COMISSAO", "VL PAGO", "EMPRESA", "NM USUARIO", "CD VENDEDOR", "SUPERVISOR", "FILIAL", "PARCELA", "%", "VL BASE", "DATA DE PGTO", "DT PG 8ª", "REPIQUE/USUARIO ANT."];
 const COL_ADT = ["SUPERVISOR", "VENDEDOR", "CD USUARIO", "NM USUARIO", "VL PAGO", "VL TOTAL", "REPIQUE", "DATA DE PGTO", "STATUS"];
