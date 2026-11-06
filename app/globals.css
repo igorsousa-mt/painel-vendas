@@ -187,6 +187,8 @@ tr.total-linha td { background: #f3f6f8; font-weight: 700; }
 .previsto { color: var(--azul); font-size: 12.5px; white-space: nowrap; }
 
 .andamento-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+a.kpi { color: inherit; display: block; }
+a.kpi:hover { text-decoration: none; border-color: var(--brand-2); }
 
 /* ---------- carregando ---------- */
 .sk { background: linear-gradient(90deg, #e9edf1 0%, #f5f7f9 50%, #e9edf1 100%); background-size: 200% 100%; animation: sk 1.2s ease-in-out infinite; border-radius: 8px; }
