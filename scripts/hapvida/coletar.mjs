@@ -115,13 +115,15 @@ async function coletarPraca(codigo, senha, inicio, fim) {
   const cab = rows[iCab].map((c) => String(c).trim().toUpperCase());
   const col = (nome) => cab.findIndex((c) => c.startsWith(nome));
   const ix = {
-    orc: col("ORÇAMENTOS"), cod: col("COD VEND"), vend: col("VENDEDOR"), cpf: col("CPF"), benef: col("BENEFICI"),
+    orc: col("ORÇAMENTOS"), sms: col("SENHA"), cod: col("COD VEND"), vend: col("VENDEDOR"), cpf: col("CPF"), benef: col("BENEFICI"),
     tit: col("TITULAR"), st: col("STATUS"), envio: col("DATA ENVIO"), plano: col("PLANO"), valor: col("VALOR"),
     origem: col("ORIGEM"), dep: col("DEPENDENTES"), vidas: col("QUANT"),
   };
   const linhas = [];
   for (const r of rows.slice(iCab + 1)) {
-    const orc = String(r[ix.orc] || "").replace(/\D/g, "");
+    // orçamento ainda em digitação não tem número: usa a senha SMS para identificar
+    const sms = ix.sms >= 0 ? String(r[ix.sms] || "").trim() : "";
+    const orc = String(r[ix.orc] || "").replace(/\D/g, "") || (sms ? `SMS ${sms}` : "");
     if (!orc) continue;
     const stData = String(r[ix.st] || "").trim();
     const m = stData.match(/^(.*?)\s*(\d{2}\/\d{2}\/\d{4})?$/);
@@ -131,7 +133,7 @@ async function coletarPraca(codigo, senha, inicio, fim) {
       (m?.[1] || stData).trim(), m?.[2] || "", g("envio"), g("plano"), g("valor"), g("origem"), g("dep"), g("vidas"),
     ]);
   }
-  if (linhas.length < total) console.log(`  (${codigo}: planilha com ${rows.length} linhas, cabeçalho na ${iCab}; ex. ignoradas: ${JSON.stringify(rows.slice(iCab + 1).filter((r) => !String(r[ix.orc] || "").replace(/\D/g, "")).slice(0, 3).map((r) => r.slice(0, 3)))})`);
+  if (linhas.length < total) console.log(`  (${codigo}: ${total - linhas.length} linha(s) sem número de orçamento nem senha SMS)`);
   return { total, linhas };
 }
 
