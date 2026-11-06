@@ -1,0 +1,159 @@
+// Robô do Controle de Relatórios da Hapvida (webhap): para cada praça, lê
+//   - Relatório Analítico de Vendas por Escritório Individual (contratos processados e a situação de cada um)
+//   - Relatório de Confirmação de Parcelas por Vendedor (2ª e 3ª parcela)
+// do mês passado até hoje, e manda para o painel. Só LÊ, não altera nada lá.
+// Usa o mesmo segredo HAPVIDA_PRACAS (codigo;senha_portal[;senha_relatorios]).
+
+const NOMES = {
+  "194A": "RIBEIRAO PRETO", "1A58": "MINAS GERAIS", "1A5A": "NDI MINAS GERAIS", "47AA": "MANAUS", "49A8": "GOIANIA",
+  "276": "AMELS NATAL", "2762": "AMELS BELEM", "2764": "AMELS PARAUAPEBAS", "2765": "AMELS SÃO LUIS", "2766": "AMELS TERESINA",
+  "2767": "AMELS JOAO PESSOA", "2769": "AMELS MOSSORO", "2771": "AMELS CAMPINA GRANDE", "156": "AMELS MATRIZ", "9876": "VH AMELS",
+  "735": "CONCEITO", "9050": "VH CONCEITO", "1061": "JUAZEIRO", "7452": "AMELS RECIFE", "9172": "PLENITUDE", "0241": "SP CAPITAL",
+};
+const BASE = "https://www.hapvida.com.br/pls/webhap/";
+const PKG = "webNewControleRelatorio";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
+
+// ---------- HTTP (as páginas vêm em ISO-8859-1) ----------
+async function post(url, params, timeout = 600_000) {
+  const res = await fetch(url, {
+    method: "POST",
+    body: new URLSearchParams(params),
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA },
+    redirect: "follow",
+    signal: AbortSignal.timeout(timeout),
+  });
+  const html = new TextDecoder("latin1").decode(await res.arrayBuffer());
+  return { url: res.url, html };
+}
+
+const ent = (s) =>
+  s.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+const texto = (h) => ent(h.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+
+/** Todas as linhas de todas as tabelas, como listas de células (texto). */
+function linhasTabela(html) {
+  const out = [];
+  for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) || []) {
+    const cels = (tr.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/gi) || []).map(texto);
+    if (cels.length) out.push(cels);
+  }
+  return out;
+}
+
+// ---------- uma praça ----------
+const dd = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+const semZero = (s) => String(s).toUpperCase().replace(/^0+/, "");
+
+async function login(codigo, senha) {
+  const { url, html } = await post(BASE + "WebNewControleRelatorio.loginValidacao", { pArea: codigo, pLogin: "", pSenha: senha }, 60_000);
+  const fonte = url + " " + html;
+  const p = (k) => (fonte.match(new RegExp(`${k}=(\\d+)`)) || [])[1];
+  const sess = { pPessoa: p("pPessoa"), pNoCache: p("pNoCache"), pIdSessao: p("pIdSessao") };
+  if (!sess.pPessoa || !sess.pIdSessao) throw new Error("login recusado (confira a senha do Controle de Relatórios)");
+  return sess;
+}
+
+async function relatorio(sess, codigo, proc, params) {
+  const { html } = await post(BASE + `${PKG}.${proc}`, { ...sess, ...params });
+  const cod = (html.match(/C.DIGO:\s*<\/?\w*>?\s*([0-9A-Z]+)/i) || texto(html).match(/C.DIGO:\s*([0-9A-Z]+)/i) || [])[1];
+  if (!cod) throw new Error(`${proc}: resposta sem identificação da praça (sessão expirou?)`);
+  if (semZero(cod) !== semZero(codigo)) throw new Error(`${proc}: veio a praça ${cod} no lugar de ${codigo}`);
+  return html;
+}
+
+const ehContrato = (s) => /^\d{4}[A-Z]\d{6}$/.test(s);
+const ehUsuario = (s) => /^\d{4}[A-Z]\d{9}$/.test(s);
+
+async function coletarPraca(codigo, senha, inicio, fim) {
+  const sess = await login(codigo, senha);
+  const nome = NOMES[codigo] || codigo;
+
+  // Analítico: Vendedor | Contrato | Dt Cad. | Usuário | Situação | Valor | Vencimento | %50 | Vidas
+  const htmlA = await relatorio(sess, codigo, "AdmResultAnalitVendasPorEsc", { vdatInicio: inicio, vdatfim: fim });
+  const contratos = [];
+  for (const c of linhasTabela(htmlA)) {
+    const i = c.findIndex(ehContrato);
+    if (i < 1 || c.length < i + 7) continue;
+    contratos.push([codigo, nome, c[i - 1], c[i], c[i + 1], c[i + 2], c[i + 3], c[i + 4], c[i + 5], c[i + 6], c[i + 7] || ""]);
+  }
+
+  // Confirmação de parcelas (2ª e 3ª), com usuários:
+  //   linha do vendedor: Cod | Vendedor | Usu. Novos | Usu. Conf. | Cont. Conf. | Ct(%) | Us(%)
+  //   linhas dos usuários confirmados: (vazio) | Nome | Cod. Usuario | Dt. Cadastro | Des. Usua. | Matricula
+  const parcelas = [];
+  for (const parc of ["2", "3"]) {
+    const htmlP = await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "1", wdataInicio: inicio, wdataFim: fim });
+    let vend = { cod: "", nome: "" };
+    for (const c of linhasTabela(htmlP)) {
+      const iu = c.findIndex(ehUsuario);
+      if (iu >= 0) {
+        parcelas.push([codigo, nome, parc, vend.cod, vend.nome, c[iu - 1] || "", c[iu], c[iu + 1] || "", c[iu + 2] || "", c[iu + 3] || ""]);
+      } else if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 5 && /[A-Z]/i.test(c[1] || "")) {
+        vend = { cod: c[0], nome: c[1] };
+      }
+    }
+  }
+  return { contratos, parcelas };
+}
+
+// ---------- principal ----------
+const pracas = String(process.env.HAPVIDA_PRACAS || "")
+  .split(/\r?\n/)
+  .map((l) => l.trim())
+  .filter((l) => l && !l.startsWith("#"))
+  .map((l) => {
+    const [codigo = "", senha = "", senhaRel = ""] = l.split(";").map((x) => x.trim());
+    return { codigo: codigo.toUpperCase(), senha: senhaRel || senha };
+  })
+  .filter((p) => p.codigo && p.senha);
+if (!pracas.length) {
+  console.error("HAPVIDA_PRACAS vazio.");
+  process.exit(1);
+}
+
+const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+const inicio = dd(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1));
+const fim = dd(hoje);
+console.log(`Relatórios de ${inicio} a ${fim} em ${pracas.length} praças`);
+
+const resultado = { coletadoEm: new Date().toISOString(), inicio, fim, pracas: [], contratos: [], parcelas: [] };
+const fila = [...pracas];
+// 3 praças ao mesmo tempo (a sessão do webhap vai na URL; cada resposta é conferida pelo código da praça)
+await Promise.all(
+  Array.from({ length: 3 }, async () => {
+    while (fila.length) {
+      const p = fila.shift();
+      const t0 = Date.now();
+      let erro = "";
+      for (let tentativa = 1; tentativa <= 2; tentativa++) {
+        try {
+          const r = await coletarPraca(p.codigo, p.senha, inicio, fim);
+          resultado.contratos.push(...r.contratos);
+          resultado.parcelas.push(...r.parcelas);
+          resultado.pracas.push({ codigo: p.codigo, nome: NOMES[p.codigo] || p.codigo, ok: true, contratos: r.contratos.length, parcelas: r.parcelas.length });
+          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.contratos.length} contratos, ${r.parcelas.length} parcelas confirmadas (${Math.round((Date.now() - t0) / 1000)}s)`);
+          erro = "";
+          break;
+        } catch (e) {
+          erro = String(e?.message || e);
+          if (/login recusado/.test(erro)) break;
+        }
+      }
+      if (erro) {
+        resultado.pracas.push({ codigo: p.codigo, nome: NOMES[p.codigo] || p.codigo, ok: false, erro });
+        console.log(`✘ ${p.codigo} ${NOMES[p.codigo] || ""}: ${erro}`);
+      }
+    }
+  }),
+);
+
+const url = (process.env.PAINEL_URL || "https://painel-vendas-silk.vercel.app") + "/api/hapvida/relatorios";
+const res = await fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
+  body: JSON.stringify(resultado),
+});
+console.log(`Envio ao painel: ${res.status} ${await res.text()}`);
+if (!res.ok || resultado.pracas.every((p) => !p.ok)) process.exit(1);
