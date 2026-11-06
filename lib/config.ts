@@ -34,6 +34,9 @@ export const config = {
   // Segredo para assinar a sessão (string longa e aleatória)
   sessionSecret: process.env.SESSION_SECRET || "dev-only-secret-troque-isto-na-vercel-1234567890",
 
+  // Token que o robô da Hapvida (GitHub Actions) usa para enviar os dados ao painel
+  hapvidaToken: process.env.HAPVIDA_TOKEN || "",
+
   // Minutos que os dados ficam em cache antes de reler a planilha
   cacheMinutos: Number(process.env.CACHE_MINUTOS || 5),
 };
