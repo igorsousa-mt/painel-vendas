@@ -1,0 +1,28 @@
+name: Hapvida - relatórios
+
+on:
+  schedule:
+    # toda madrugada, 2h17 (horário de Brasília)
+    - cron: "17 5 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: hapvida-relatorios
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: scripts/hapvida
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node relatorios.mjs
+        env:
+          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
