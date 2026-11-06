@@ -61,3 +61,26 @@ export async function appendRows(sheetId: string, range: string, values: string[
   );
   if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
 }
+
+export async function clearRange(sheetId: string, range: string) {
+  const res = await fetch(`${BASE}/${sheetId}/values/${encodeURIComponent(range)}:clear`, {
+    method: "POST",
+    headers: await authHeader(),
+  });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+}
+
+/** Cria a aba se ainda não existir. */
+export async function garantirAba(sheetId: string, titulo: string) {
+  const res = await fetch(`${BASE}/${sheetId}?fields=sheets.properties.title`, { headers: await authHeader(), cache: "no-store" });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+  const json = await res.json();
+  const existe = (json.sheets || []).some((s: { properties: { title: string } }) => s.properties.title === titulo);
+  if (existe) return;
+  const r2 = await fetch(`${BASE}/${sheetId}:batchUpdate`, {
+    method: "POST",
+    headers: { ...(await authHeader()), "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: [{ addSheet: { properties: { title: titulo } } }] }),
+  });
+  if (!r2.ok) throw new Error(`Google Sheets ${r2.status}: ${await r2.text()}`);
+}
