@@ -106,6 +106,10 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
     { qtd: 0, valor: 0 },
   );
   const pctPago = resumo.valor ? (resumo.valorPago / resumo.valor) * 100 : 0;
+  // próximo pagamento programado (entre os "a pagar" do filtro atual)
+  const proximo = semStatus
+    .filter((l) => l.status === "programado" && l.dataPrevista)
+    .reduce((m, l) => (!m || l.dataPrevista < m ? l.dataPrevista : m), "");
 
   const agruparPorSup = master && !f.supervisor && !f.vendedor;
   const rank = f.vendedor ? [] : ranking(semStatus, agruparPorSup ? "supervisor" : "vendedor");
@@ -176,7 +180,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
               <span style={{ color: "var(--azul)" }}>{brlCurto(aPagar)}</span>
             </div>
             <div className="sub">
-              {int(qtdAPagar)} a pagar · <span style={{ color: problemas.qtd ? "var(--vermelho)" : undefined }}>{int(problemas.qtd)} com problema</span>
+              {int(qtdAPagar)} a pagar{proximo ? ` · próximo ${dataBR(proximo).slice(0, 5)}` : ""} · <span style={{ color: problemas.qtd ? "var(--vermelho)" : undefined }}>{int(problemas.qtd)} com problema</span>
             </div>
           </div>
         </div>
@@ -262,7 +266,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                     <th className="r">Comissão</th>
                     <th>Status</th>
                     <th>Parcelas</th>
-                    <th>Pago em</th>
+                    <th>Pagamento</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -289,7 +293,15 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                       </td>
                       <td data-r="Status"><Selo s={l.status} /></td>
                       <td data-r="Parcelas"><Parcelas l={l} /></td>
-                      <td className="num" data-r="Pago em">{dataBR(l.dataPgto)}</td>
+                      <td className="num" data-r="Pagamento">
+                        {l.dataPgto ? (
+                          dataBR(l.dataPgto)
+                        ) : l.dataPrevista ? (
+                          <span className="previsto" title="Pagamento programado">previsto {dataBR(l.dataPrevista)}</span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
