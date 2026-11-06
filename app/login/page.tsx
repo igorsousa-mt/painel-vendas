@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getDados } from "@/lib/data";
 import { getProducao } from "@/lib/producao";
+import { getOrcamentos } from "@/lib/hapvida";
 import { verificarLogin, criarSessao, getSessao } from "@/lib/auth";
 import { isDemo } from "@/lib/config";
 
@@ -21,6 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   after(async () => {
     await getDados().catch(() => {});
     await getProducao().catch(() => {});
+    await getOrcamentos().catch(() => {});
   });
   const { erro } = await searchParams;
   return (
