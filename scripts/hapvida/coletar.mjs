@@ -3,7 +3,7 @@
 // Roda no GitHub Actions (.github/workflows/hapvida.yml). Só LÊ o portal, não altera nada lá.
 //
 // Variáveis (segredos do GitHub):
-//   HAPVIDA_PRACAS  -> uma praça por linha:  codigo;senha      (ex.: 0241;minhasenha)
+//   HAPVIDA_PRACAS  -> uma praça por linha:  codigo;senha_portal[;senha_relatorios]   (ex.: 0241;minhasenha)
 //   PAINEL_TOKEN    -> mesmo valor da variável HAPVIDA_TOKEN na Vercel
 //   PAINEL_URL      -> opcional (padrão https://painel-vendas-silk.vercel.app)
 import * as XLSX from "xlsx";
@@ -143,8 +143,9 @@ const pracas = String(process.env.HAPVIDA_PRACAS || "")
   .map((l) => l.trim())
   .filter((l) => l && !l.startsWith("#"))
   .map((l) => {
-    const i = l.indexOf(";");
-    return { codigo: l.slice(0, i).trim().toUpperCase(), senha: l.slice(i + 1).trim() };
+    // codigo;senha do Portal do Corretor[;senha do Controle de Relatórios, se for diferente]
+    const [codigo = "", senha = "", senhaRel = ""] = l.split(";").map((x) => x.trim());
+    return { codigo: codigo.toUpperCase(), senha, senhaRel: senhaRel || senha };
   })
   .filter((p) => p.codigo && p.senha);
 if (!pracas.length) {
