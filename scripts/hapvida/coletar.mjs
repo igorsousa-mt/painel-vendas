@@ -122,7 +122,7 @@ async function coletarPraca(codigo, senha, inicio, fim) {
   const linhas = [];
   for (const r of rows.slice(iCab + 1)) {
     const orc = String(r[ix.orc] || "").replace(/\D/g, "");
-    if (!orc || !String(r[ix.cod] || "").trim()) continue;
+    if (!orc) continue;
     const stData = String(r[ix.st] || "").trim();
     const m = stData.match(/^(.*?)\s*(\d{2}\/\d{2}\/\d{4})?$/);
     const g = (k) => (ix[k] >= 0 ? String(r[ix[k]] ?? "").trim() : "");
@@ -155,10 +155,10 @@ const fim = dd(hoje);
 console.log(`Coletando orçamentos de ${inicio} a ${fim} em ${pracas.length} praças`);
 
 const resultado = { coletadoEm: new Date().toISOString(), inicio, fim, pracas: [], linhas: [] };
-// 4 praças de cada vez
+// uma praça por vez (o portal mistura as sessões se forem em paralelo)
 const fila = [...pracas];
 await Promise.all(
-  Array.from({ length: 4 }, async () => {
+  Array.from({ length: 1 }, async () => {
     while (fila.length) {
       const p = fila.shift();
       const t0 = Date.now();
