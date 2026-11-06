@@ -131,6 +131,7 @@ async function coletarPraca(codigo, senha, inicio, fim) {
       (m?.[1] || stData).trim(), m?.[2] || "", g("envio"), g("plano"), g("valor"), g("origem"), g("dep"), g("vidas"),
     ]);
   }
+  if (linhas.length < total) console.log(`  (${codigo}: planilha com ${rows.length} linhas, cabeçalho na ${iCab}; ex. ignoradas: ${JSON.stringify(rows.slice(iCab + 1).filter((r) => !String(r[ix.orc] || "").replace(/\D/g, "")).slice(0, 3).map((r) => r.slice(0, 3)))})`);
   return { total, linhas };
 }
 
