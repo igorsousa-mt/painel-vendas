@@ -95,7 +95,8 @@ export async function gravarColeta(dados: { coletadoEm: string; inicio: string; 
   const id = config.acessosSheetId;
   await garantirAba(id, ABA_ORC);
   await garantirAba(id, ABA_COLETA);
-  const falharam = new Set(dados.pracas.filter((p) => !p.ok).map((p) => p.codigo));
+  // praças que falharam, ou que vieram vazias (o portal às vezes responde 0 por engano): mantém a coleta anterior delas
+  const falharam = new Set(dados.pracas.filter((p) => !p.ok || !p.total).map((p) => p.codigo));
   let manter: string[][] = [];
   if (falharam.size) {
     const [antigas] = await batchGet(id, [`'${ABA_ORC}'!A2:Q`]);
