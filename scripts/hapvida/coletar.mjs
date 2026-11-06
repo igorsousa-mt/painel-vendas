@@ -167,9 +167,14 @@ await Promise.all(
       const p = fila.shift();
       const t0 = Date.now();
       let ultimoErro = "";
-      for (let tentativa = 1; tentativa <= 2; tentativa++) {
+      for (let tentativa = 1; tentativa <= 3; tentativa++) {
         try {
           const r = await coletarPraca(p.codigo, p.senha, inicio, fim);
+          // o portal às vezes responde 0 por engano: confirma com nova sessão antes de aceitar
+          if (!r.total && tentativa < 3) {
+            await new Promise((ok) => setTimeout(ok, 4000));
+            continue;
+          }
           resultado.linhas.push(...r.linhas);
           resultado.pracas.push({ codigo: p.codigo, nome: NOMES[p.codigo] || p.codigo, ok: true, total: r.total, lidas: r.linhas.length });
           console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.linhas.length} de ${r.total} orçamentos (${Math.round((Date.now() - t0) / 1000)}s)`);
