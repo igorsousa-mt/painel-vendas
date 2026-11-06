@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { exigirSessao } from "@/lib/auth";
-import { garantirApelidos, apelidar, getDados } from "@/lib/data";
-import { getProducao } from "@/lib/producao";
+import { garantirApelidos, apelidar } from "@/lib/data";
 import { getOrcamentos, ETAPAS, type Etapa, type Orcamento } from "@/lib/hapvida";
 import { brl, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
 import Topo from "@/components/Topo";
@@ -18,12 +17,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
   await garantirApelidos();
   const master = sessao.perfil === "master";
 
-  // supervisor de cada vendedor: TABELA VENDEDORES (produção); se não tiver, a última venda na Pagamentos
-  const [prod, dados] = await Promise.all([getProducao(), getDados()]);
-  const supPag = new Map<string, string>();
-  for (const l of dados.lancamentos) if (l.codVendedor && !supPag.has(l.codVendedor)) supPag.set(l.codVendedor, l.supervisor);
-  const supDe = (cod: string) => apelidar(prod.vend.get(cod)?.sup || supPag.get(cod) || "SEM SUPERVISOR");
-  const orc = await getOrcamentos(supDe);
+  const orc = await getOrcamentos();
 
   const meus = new Set(sessao.supervisores.map(apelidar));
   let base: Orcamento[] = orc.linhas;
