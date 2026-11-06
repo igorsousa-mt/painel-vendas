@@ -1,0 +1,29 @@
+name: Hapvida - orçamentos
+
+on:
+  schedule:
+    # de hora em hora, das 8h às 20h (horário de Brasília), de segunda a sábado
+    - cron: "5 11-23 * * 1-6"
+  workflow_dispatch: {}
+
+concurrency:
+  group: hapvida
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: scripts/hapvida
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node coletar.mjs
+        env:
+          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
