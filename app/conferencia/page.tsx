@@ -80,7 +80,7 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
   const portal: Orcamento[] = rel.contratos.length ? procPortal.filter((o) => !noAnalitico.has(`${o.codVendedor}|${nomeK(o.beneficiario)}`)) : [];
 
   // 5) repique e 6) sem adesão (planilha NDI SP: PIM + Vitalício PIM)
-  const ndi = analisarNdi(dados.lancamentos);
+  const ndi = analisarNdi(dados.lancamentos, dados.pimInfo);
   const filtraNdi = (gs: GrupoNdi[]) => gs.map((g) => ({ ...g, supervisor: apelidar(g.supervisor) })).filter((g) => visivel(g.supervisor) && (!fSup || g.supervisor === fSup));
   const repique = filtraNdi(ndi.repique);
   const adesao = filtraNdi(ndi.semAdesao);
