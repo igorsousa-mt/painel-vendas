@@ -142,7 +142,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
             .filter((k) => porFonte.has(k) || f.fonte === k)
             .map((k) => (
               <Link key={k} href={href(f, { fonte: k })} className={f.fonte === k ? "ativo" : ""} title={FONTES[k].label}>
-                {FONTES[k].curto} <span className="muted" style={{ color: f.fonte === k ? "#cfe3e8" : undefined }}>· {int(porFonte.get(k) || 0)}</span>
+                {FONTES[k].curto} <span className="muted" style={{ color: f.fonte === k ? "#c9cbf0" : undefined }}>· {int(porFonte.get(k) || 0)}</span>
               </Link>
             ))}
         </div>
@@ -321,9 +321,9 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
 
         <div className="rodape-info">
           <span>
-            Dados das planilhas atualizados às{" "}
+            Atualizado às{" "}
             {dados.atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} de{" "}
-            {dados.atualizadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} (releitura automática a cada poucos minutos)
+            {dados.atualizadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
           </span>
           <form action={atualizar}>
             <input type="hidden" name="volta" value={urlAtual} />
