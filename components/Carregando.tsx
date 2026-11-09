@@ -1,10 +1,17 @@
 // Esqueleto mostrado na hora do clique, enquanto o servidor monta a página.
+import { LOGO, ICONE } from "./logos";
+
 export default function Carregando() {
   return (
     <>
       <header className="topo">
         <div className="topo-in">
-          <span className="marca">AMELS <span>· Vendas</span></span>
+          <span className="marca">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={LOGO} alt="Amel's Conceito" className="marca-logo" width={104} height={40} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={ICONE} alt="" className="marca-icone" width={34} height={34} />
+          </span>
         </div>
       </header>
       <main className="carregando" aria-busy="true">
