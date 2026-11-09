@@ -211,7 +211,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
         </div>
 
         <div className="rodape-info">
-          <span>Fonte: planilha “BASES IND, PIM E CONFIRMAÇÃO” (mesma do Power BI) · lida às {prod.em.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}</span>
+          <span>Atualizado às {prod.em.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}</span>
         </div>
       </main>
     </>
