@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { LOGO } from "@/components/logos";
 import { getDados } from "@/lib/data";
 import { getProducao } from "@/lib/producao";
 import { getOrcamentos } from "@/lib/hapvida";
@@ -28,6 +29,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <div className="login-pg">
       <div className="card login-card">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={LOGO} alt="Amel's Conceito" className="login-logo" width={187} height={72} />
         <h1>Painel de Vendas</h1>
         <p className="muted small" style={{ marginTop: 0, marginBottom: 20 }}>
           Entre com o login fornecido pelo controle.
