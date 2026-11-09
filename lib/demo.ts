@@ -27,7 +27,7 @@ export function gerarDemo(): Lancamento[] {
   });
   const hoje = Date.now();
   const out: Lancamento[] = [];
-  const fontes: [FonteKey, number][] = [["ind_ne", 0.45], ["pim_sp", 0.25], ["ind_sp", 0.18], ["vit_pim", 0.05], ["vit_ind", 0.03], ["adt_pim", 0.02], ["adt_ind", 0.02]];
+  const fontes: [FonteKey, number][] = [["ind_ne", 0.45], ["pim_sp", 0.27], ["ind_sp", 0.2], ["vit_pim", 0.05], ["vit_ind", 0.03]];
   const sortearFonte = () => {
     let x = r();
     for (const [f, p] of fontes) if ((x -= p) <= 0) return f;
