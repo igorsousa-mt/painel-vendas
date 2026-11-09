@@ -262,7 +262,14 @@ const hojeISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Americ
  * lançamento da planilha com o mesmo contrato / CD USUARIO. Se a planilha já tem esse contrato como
  * estorno, não duplica.
  */
-export function montarEstornosHap(estornos: EstornoHap[], base: Lancamento[], pimInfo: Lancamento[]): Lancamento[] {
+type Dono = { vendedor: string; codVendedor: string; supervisor: string };
+export type DonosExtra = {
+  contratoVend: Map<string, string>; // Pgtos 150%: contrato (11) -> cód. vendedor
+  porCodVend: Map<string, Dono>; // cód. vendedor -> vendedor/supervisor
+  empresas: Map<string, Dono>; // LIVRO 2025: código da empresa (5 primeiros da carteirinha) -> dono
+};
+
+export function montarEstornosHap(estornos: EstornoHap[], base: Lancamento[], pimInfo: Lancamento[], extra?: DonosExtra): Lancamento[] {
   const porCod = new Map<string, Lancamento[]>();
   const add = (k: string, l: Lancamento) => k && (porCod.get(k) || porCod.set(k, []).get(k)!).push(l);
   for (const l of [...base, ...pimInfo]) {
@@ -276,6 +283,13 @@ export function montarEstornosHap(estornos: EstornoHap[], base: Lancamento[], pi
     const achados = porCod.get(e.codBenef) || porCod.get(e.codBenef.slice(0, 11)) || [];
     if (achados.some((l) => l.status === "estorno")) return; // já lançado na planilha
     const ref = achados.find((l) => l.fonte !== "vit_pim" && l.fonte !== "vit_ind") || achados[0];
+    // sem lançamento: Pgtos 150% (contrato -> vendedor) e LIVRO 2025 (empresa, 5 primeiros dígitos)
+    let dono: Dono | undefined;
+    if (!ref && extra) {
+      const cv = extra.contratoVend.get(e.codBenef.slice(0, 11));
+      dono = (cv && extra.porCodVend.get(cv)) || extra.empresas.get(e.codBenef.slice(0, 5)) || undefined;
+      if (!dono && cv) dono = { vendedor: "", codVendedor: cv, supervisor: "" };
+    }
     const pim = e.tipo.includes("PIM") || e.tipo.includes("MPE");
     const fonte: FonteKey = ref ? ref.fonte : e.codigo === "0241" ? (pim ? "pim_sp" : "ind_sp") : "ind_ne";
     const dt = e.dtCancelamento || e.dtCadastro;
@@ -286,9 +300,9 @@ export function montarEstornosHap(estornos: EstornoHap[], base: Lancamento[], pi
       cliente: ref?.cliente || e.beneficiario,
       empresa: ref?.empresa || "",
       cpf: ref?.cpf || "",
-      vendedor: ref?.vendedor || "",
-      codVendedor: ref?.codVendedor || "",
-      supervisor: ref?.supervisor || "SEM SUPERVISOR",
+      vendedor: ref?.vendedor || dono?.vendedor || "",
+      codVendedor: ref?.codVendedor || dono?.codVendedor || "",
+      supervisor: ref?.supervisor || norm(dono?.supervisor) || "SEM SUPERVISOR",
       filial: ref?.filial || e.codigo,
       parcela: "",
       percentual: "",
@@ -408,6 +422,45 @@ function letra(i: number) {
  * mesma planilha, em apenas 2 pedidos ao Google (cabeçalhos + colunas). Isso economiza a cota
  * de leituras por minuto do Google e deixa a carga bem mais leve.
  */
+/** Para achar o dono dos estornos sem lançamento: Pgtos 150% + LIVRO 2025 (precisa estar compartilhado com a conta do painel). */
+async function donosExtra(p150: string[][], lancamentos: Lancamento[]): Promise<DonosExtra> {
+  const contratoVend = new Map<string, string>();
+  if (p150.length > 1) {
+    const col = colunas(p150[0]);
+    for (const r of p150.slice(1)) {
+      const g = col(r);
+      const k = String(g("Contrato") || "").trim().toUpperCase().slice(0, 11);
+      const cv = String(g("Cod. Vendedor") || "").trim();
+      if (k && cv) contratoVend.set(k, cv);
+    }
+  }
+  const porCodVend = new Map<string, Dono>();
+  for (const l of lancamentos) if (l.codVendedor && l.vendedor && !porCodVend.has(l.codVendedor)) porCodVend.set(l.codVendedor, { vendedor: l.vendedor, codVendedor: l.codVendedor, supervisor: l.supervisor });
+  const empresas = new Map<string, Dono>();
+  if (config.livroSheetId) {
+    try {
+      const [geral, bitix, espelho] = await batchGet(config.livroSheetId, ["'DADOS GERAL'!A2:C", "'BASE BITIX FORTALEZA'!V2:Z", "'ESPELHO PLANILHAS PIM'!S2:W"]);
+      for (const r of geral) {
+        const cv = String(r[1] || "").trim();
+        if (cv && !porCodVend.has(cv)) porCodVend.set(cv, { vendedor: String(r[0] || "").trim(), codVendedor: cv, supervisor: String(r[2] || "").trim() });
+      }
+      // V cód. digitado, W vendedor, X salão (supervisor), Y filial, Z código da empresa
+      for (const r of bitix) {
+        const cod = String(r[4] || "").trim().toUpperCase().slice(0, 5);
+        if (cod.length === 5 && r[1]) empresas.set(cod, { vendedor: String(r[1]).trim(), codVendedor: String(r[0] || "").trim(), supervisor: String(r[2] || "").trim() });
+      }
+      // S cód. digitado, T vendedor, U salão, V filial, W código da empresa
+      for (const r of espelho) {
+        const cod = String(r[4] || "").trim().toUpperCase().slice(0, 5);
+        if (cod.length === 5 && r[1]) empresas.set(cod, { vendedor: String(r[1]).trim(), codVendedor: String(r[0] || "").trim(), supervisor: String(r[2] || "").trim() });
+      }
+    } catch (e) {
+      console.error("LIVRO 2025 não pôde ser lido (compartilhe com a conta do painel):", e);
+    }
+  }
+  return { contratoVend, porCodVend, empresas };
+}
+
 async function lerAbasColunas(sheetId: string, specs: { aba: string; nomes: string[] }[], erros: string[]): Promise<string[][][]> {
   try {
     const cabs = await batchGet(sheetId, specs.map((sp) => `'${sp.aba}'!1:1`));
@@ -476,7 +529,7 @@ async function carregar(): Promise<Cache> {
   }
   const pimInfo = montarNdi(pim, "pim_sp");
   // estornos que vêm direto do Portal de Comissão da Hapvida
-  lancamentos.push(...montarEstornosHap(est.estornos, lancamentos, pimInfo));
+  lancamentos.push(...montarEstornosHap(est.estornos, lancamentos, pimInfo, est.estornos.length ? await donosExtra(p150, lancamentos) : undefined));
   lancamentos.sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
   for (const l of [...lancamentos, ...pimInfo]) l.supervisor = apelidar(l.supervisor);
   return { lancamentos, pimInfo, atualizadoEm: new Date(), erros };
