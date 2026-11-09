@@ -87,12 +87,11 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
 
   const aba: Aba = ABAS.includes(sp.aba as Aba) ? (sp.aba as Aba) : "fora";
   const qtd: Record<Aba, number> = { fora: fora.length, cancelados: cancelados.length, parcelas: parcelas.length, portal: portal.length, repique: repique.length, adesao: adesao.length };
-  const NOMES_ABA: Record<Aba, string> = { fora: "Fora da planilha", cancelados: "Cancelados", parcelas: "Parcelas confirmadas", portal: "Portal × analítico", repique: "Repique (vitalício)", adesao: "Sem adesão" };
+  const NOMES_ABA: Record<Aba, string> = { fora: "Sem lançamento", cancelados: "Cancelados", parcelas: "Parcelas confirmadas", portal: "Portal × analítico", repique: "Repique (vitalício)", adesao: "Sem adesão" };
   const sups = [...new Set([...fora, ...cancelados, ...parcelas, ...portal, ...repique, ...adesao].map((x) => x.supervisor))].sort();
   const link = (muda: Record<string, string>) => `/conferencia?${new URLSearchParams(Object.entries({ aba, supervisor: fSup, ...muda }).filter(([, v]) => v))}`;
   const coleta = rel.coleta;
   const falhas = coleta?.pracas.filter((p) => !p.ok) || [];
-  const situacoes = Object.entries(rel.contratos.reduce<Record<string, number>>((a, c) => ((a[c.situacao || "—"] = (a[c.situacao || "—"] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1]);
 
   return (
     <>
@@ -104,22 +103,22 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
         )}
 
         <div className="secao-titulo" style={{ marginTop: 0 }}>
-          <h2>Conferência Hapvida × planilha</h2>
-          <span className="muted small">desde {dataBR(desde)} · Controle de Relatórios da Hapvida comparado com Pagamentos / Pgtos 150% / NDI</span>
+          <h2>Controle de Relatórios</h2>
+          <span className="muted small">desde {dataBR(desde)}</span>
         </div>
 
         <div className="kpis">
           <Link href={link({ aba: "fora" })} className={`card kpi ${aba === "fora" ? "destaque" : ""}`}>
-            <div className="rot">Na Hapvida, fora da planilha</div><div className="val num" style={{ color: "var(--azul)" }}>{int(fora.length)}</div>
-            <div className="sub">contratos processados ainda sem lançamento</div>
+            <div className="rot">Processados sem lançamento</div><div className="val num" style={{ color: "var(--azul)" }}>{int(fora.length)}</div>
+            <div className="sub">ainda não lançados para pagamento</div>
           </Link>
           <Link href={link({ aba: "cancelados" })} className={`card kpi ${aba === "cancelados" ? "destaque" : ""}`}>
             <div className="rot">Cancelados na Hapvida</div><div className="val num" style={{ color: "var(--vermelho)" }}>{int(cancelados.length)}</div>
-            <div className="sub">mas pagos ou a pagar na planilha</div>
+            <div className="sub">mas pagos ou a pagar ao vendedor</div>
           </Link>
           <Link href={link({ aba: "parcelas" })} className={`card kpi ${aba === "parcelas" ? "destaque" : ""}`}>
             <div className="rot">Parcelas confirmadas</div><div className="val num" style={{ color: "var(--verde)" }}>{int(parcelas.length)}</div>
-            <div className="sub">2ª/3ª paga pelo cliente, não paga na planilha</div>
+            <div className="sub">2ª/3ª paga pelo cliente, ainda não paga ao vendedor</div>
           </Link>
           <Link href={link({ aba: "portal" })} className={`card kpi ${aba === "portal" ? "destaque" : ""}`}>
             <div className="rot">Portal × analítico</div>
@@ -162,7 +161,7 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
           )}
           {aba === "cancelados" && (
             <table className="cartoes">
-              <thead><tr><th>Cadastro</th><th>Cliente / contrato</th><th>Vendedor</th><th>Situação na Hapvida</th><th>Na planilha</th><th className="r">Comissão</th></tr></thead>
+              <thead><tr><th>Cadastro</th><th>Cliente / contrato</th><th>Vendedor</th><th>Situação na Hapvida</th><th>Pagamento</th><th className="r">Comissão</th></tr></thead>
               <tbody>
                 {cancelados.map((c) => (
                   <tr key={`${c.l.id}-${c.contrato}`}>
@@ -170,7 +169,7 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
                     <td className="lead"><span className="nome">{titulo(c.l.cliente || c.usuario)}</span><div className="muted small">{c.contrato}</div></td>
                     <td data-r="Vendedor">{titulo(c.l.vendedor)}<div className="muted small">{titulo(c.supervisor)}</div></td>
                     <td data-r="Hapvida"><span className="selo c-vermelho">{titulo(c.situacao)}</span></td>
-                    <td data-r="Planilha"><span className={`selo c-${STATUS[c.l.status].cor}`}>{STATUS[c.l.status].label}</span>{c.l.dataPgto && <div className="muted small">pago {dataBR(c.l.dataPgto)}</div>}</td>
+                    <td data-r="Pagamento"><span className={`selo c-${STATUS[c.l.status].cor}`}>{STATUS[c.l.status].label}</span>{c.l.dataPgto && <div className="muted small">pago {dataBR(c.l.dataPgto)}</div>}</td>
                     <td className="r num" data-r="Comissão">{brl(c.l.valor)}</td>
                   </tr>
                 ))}
@@ -179,7 +178,7 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
           )}
           {aba === "parcelas" && (
             <table className="cartoes">
-              <thead><tr><th>Parcela</th><th>Cliente / usuário</th><th>Vendedor</th><th>Cadastro</th><th>Na planilha</th><th className="r">Valor base</th></tr></thead>
+              <thead><tr><th>Parcela</th><th>Cliente / usuário</th><th>Vendedor</th><th>Cadastro</th><th>Pagamento</th><th className="r">Valor base</th></tr></thead>
               <tbody>
                 {parcelas.sort((a, b) => a.supervisor.localeCompare(b.supervisor) || a.l.vendedor.localeCompare(b.l.vendedor)).map((p) => (
                   <tr key={`${p.codUsuario}-${p.parcela}`}>
@@ -187,7 +186,7 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
                     <td className="lead"><span className="nome">{titulo(p.l.cliente || p.usuario)}</span><div className="muted small">{p.codUsuario}</div></td>
                     <td data-r="Vendedor">{titulo(p.l.vendedor)}<div className="muted small">{titulo(p.supervisor)}</div></td>
                     <td className="num" data-r="Cadastro">{dataBR(p.dataCadastro)}</td>
-                    <td data-r="Planilha">{p.naPlanilha === "pendente" ? <span className="selo c-amarelo">Pendente</span> : <span className="selo c-cinza">Não lançada</span>}</td>
+                    <td data-r="Pagamento">{p.naPlanilha === "pendente" ? <span className="selo c-amarelo">Pendente</span> : <span className="selo c-cinza">Não lançada</span>}</td>
                     <td className="r num" data-r="Valor base">{brl(p.l.valorBase)}</td>
                   </tr>
                 ))}
@@ -196,7 +195,7 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
           )}
           {aba === "portal" && (
             <>
-              <div className="muted small" style={{ padding: "10px 14px" }}>Processados no Portal do Corretor desde {dataBR(desde)} que ainda não aparecem no Analítico Individual do Controle de Relatórios. Costuma levar alguns dias; o que estiver parado há mais tempo merece olhar.</div>
+              <div className="muted small" style={{ padding: "10px 14px" }}>Processados no Portal do Corretor que ainda não aparecem no Analítico Individual. Costuma levar alguns dias; o que estiver parado há mais tempo merece atenção.</div>
               <table className="cartoes">
                 <thead><tr><th>Processado em</th><th>Cliente / orçamento</th><th>Vendedor</th><th>Praça</th><th className="r">Vidas</th><th className="r">Valor</th></tr></thead>
                 <tbody>
@@ -218,8 +217,8 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
             <>
               <div className="muted small" style={{ padding: "10px 14px" }}>
                 {aba === "repique"
-                  ? "Planilha NDI SP: empresas que só aparecem no Vitalício PIM, a partir da 5ª parcela, e nunca no PIM — as parcelas 1ª a 4ª não entraram por ser repique."
-                  : "Planilha NDI SP (PIM): usuários cuja 1ª parcela (adesão) nunca entrou, mas que pagaram a 2ª, 3ª ou 4ª."}
+                  ? "Empresas que entraram direto no vitalício, a partir da 5ª parcela — as parcelas 1ª a 4ª não entraram por ser repique."
+                  : "Clientes que não pagaram a 1ª parcela (adesão), mas pagaram a 2ª, 3ª ou 4ª."}
               </div>
               <table className="cartoes">
                 <thead><tr><th>Empresa</th><th>Vendedor</th><th className="r">1ª parcela</th><th className="r">Última</th><th>Último venc.</th><th className="r">Lançamentos</th><th className="r">Usuários</th></tr></thead>
@@ -240,15 +239,14 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
             </>
           )}
           {qtd[aba] === 0 && (
-            <div className="vazio">{aba === "repique" || aba === "adesao" || rel.contratos.length ? "Nada para conferir aqui." : "Aguardando a primeira coleta dos relatórios da Hapvida."}</div>
+            <div className="vazio">{aba === "repique" || aba === "adesao" || rel.contratos.length ? "Nada para conferir aqui." : "Aguardando a primeira atualização."}</div>
           )}
           {aba === "fora" && fora.length > 500 && <div className="paginacao"><span className="muted">Mostrando 500 de {int(fora.length)}</span></div>}
         </div>
 
         <div className="rodape-info">
           <span>
-            Fonte: Controle de Relatórios Hapvida{coleta ? ` · coletado em ${new Date(coleta.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} (${coleta.pracas.filter((p) => p.ok).length} de ${coleta.pracas.length} praças) · atualiza toda madrugada` : ""}
-            {master && situacoes.length > 0 && ` · situações: ${situacoes.map(([s, n]) => `${titulo(s)} ${n}`).join(", ")}`}
+            {coleta ? `Atualizado em ${new Date(coleta.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} · atualiza toda madrugada` : ""}
           </span>
         </div>
       </main>
