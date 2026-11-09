@@ -4,7 +4,12 @@ on:
   schedule:
     # toda madrugada, 2h47 (horário de Brasília)
     - cron: "47 5 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      completo:
+        description: "Buscar todos os meses disponíveis (demora ~40 min). Sem marcar: só os 3 últimos meses"
+        type: boolean
+        default: false
 
 concurrency:
   group: hapvida-estornos
@@ -26,3 +31,4 @@ jobs:
         env:
           HAPVIDA_COMISSAO: ${{ secrets.HAPVIDA_COMISSAO }}
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          ESTORNOS_COMPLETO: ${{ inputs.completo && '1' || '' }}
