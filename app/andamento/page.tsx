@@ -91,7 +91,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
 
         <div className="secao-titulo" style={{ marginTop: 0 }}>
           <h2>Vendas em andamento{soEquipe && meus.size ? ` · ${titulo([...meus][0])}` : ""}</h2>
-          <span className="muted small">orçamentos digitados no Portal do Corretor, antes de chegar na planilha</span>
+          <span className="muted small">vendas digitadas, antes do processamento</span>
         </div>
 
         <div className="card card-pad">
@@ -202,14 +202,13 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
               ))}
             </tbody>
           </table>
-          {lista.length === 0 && <div className="vazio">{orc.linhas.length ? "Nenhum orçamento com esses filtros." : "Aguardando a primeira coleta do portal da Hapvida."}</div>}
+          {lista.length === 0 && <div className="vazio">{orc.linhas.length ? "Nenhum orçamento com esses filtros." : "Aguardando a primeira atualização."}</div>}
           {lista.length > LIMITE && <div className="paginacao"><span className="muted">Mostrando os {LIMITE} mais recentes de {int(lista.length)} — use os filtros para refinar</span></div>}
         </div>
 
         <div className="rodape-info">
           <span>
-            Fonte: Portal do Corretor Hapvida
-            {coleta ? ` · coletado em ${hora(coleta.em)} (${coleta.pracas.filter((p) => p.ok).length} de ${coleta.pracas.length} praças) · atualiza de hora em hora, das 8h às 20h` : ""}
+            {coleta ? `Atualizado em ${hora(coleta.em)} · atualiza de hora em hora, das 8h às 20h` : ""}
           </span>
         </div>
       </main>
