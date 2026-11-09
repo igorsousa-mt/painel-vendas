@@ -31,7 +31,8 @@ export function lerFiltros(sp: Record<string, string | string[] | undefined>, me
 export function visiveis(todos: Lancamento[], s: Sessao) {
   if (s.perfil === "master") return todos;
   const meus = new Set(s.supervisores.map(apelidar));
-  return todos.filter((l) => meus.has(l.supervisor));
+  // supervisores não veem o vitalício (PIM e Individual)
+  return todos.filter((l) => meus.has(l.supervisor) && l.fonte !== "vit_pim" && l.fonte !== "vit_ind");
 }
 
 function mesesAtras(n: number) {
