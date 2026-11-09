@@ -25,16 +25,14 @@ export const STATUS: Record<StatusKey, { label: string; cor: string; ajuda: stri
   repique: { label: "Repique", cor: "rosa", ajuda: "Status REPIQUE na planilha NDI SP" },
 };
 
-export type FonteKey = "ind_ne" | "pim_sp" | "ind_sp" | "vit_pim" | "vit_ind" | "adt_pim" | "adt_ind";
+export type FonteKey = "ind_ne" | "pim_sp" | "ind_sp" | "vit_pim" | "vit_ind";
 
 export const FONTES: Record<FonteKey, { label: string; curto: string; grupo: string }> = {
   ind_ne: { label: "Individual – 1ª Parcela (Pagamentos)", curto: "Individual", grupo: "1 Parcela do Vendedor" },
-  pim_sp: { label: "PIM SP (PIM 2025/26)", curto: "PIM SP", grupo: "NDI SP" },
-  ind_sp: { label: "Individual SP (PERICIA 2025/26)", curto: "Individual SP", grupo: "NDI SP" },
+  pim_sp: { label: "PIM SP", curto: "PIM SP", grupo: "NDI SP" },
+  ind_sp: { label: "Individual SP", curto: "Individual SP", grupo: "NDI SP" },
   vit_pim: { label: "Vitalício PIM", curto: "Vitalício PIM", grupo: "NDI SP" },
   vit_ind: { label: "Vitalício Individual", curto: "Vitalício IND", grupo: "NDI SP" },
-  adt_pim: { label: "Adiantamento PIM", curto: "Adiant. PIM", grupo: "NDI SP" },
-  adt_ind: { label: "Adiantamento Individual", curto: "Adiant. IND", grupo: "NDI SP" },
 };
 
 export type Parcela = "paga" | "pendente" | "nao_prevista";
@@ -249,6 +247,12 @@ export function montarNdi(rows: string[][], fonte: FonteKey): Lancamento[] {
 }
 
 /** ADIANT. PIM e ADIANT. IND. */
+const hojeISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+
+// Pagamentos de comissão de SP (abas ADIANT. PIM e ADIANT. IND) — é o que de fato foi pago.
+//  - ADIANT. PIM: col. E (VL PAGO) = valor cheio; se a col. F (50%) tiver valor, foi pago 50% (o valor da F); senão, 100%.
+//  - ADIANT. IND: col. E (VL TOTAL), sempre 100%.
+//  - Repiques não entram (não são pagos).
 export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancamento[] {
   if (rows.length < 2) return [];
   const col = colunas(rows[0]);
@@ -256,34 +260,38 @@ export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancament
   rows.slice(1).forEach((r, n) => {
     const g = col(r);
     const vendedor = g("VENDEDOR");
-    if (!vendedor) return;
-    const stTxt = g("STATUS");
-    const st = statusNdi(stTxt);
+    if (!vendedor || vendedor.startsWith("#")) return;
+    if (norm(g("REPIQUE")).startsWith("S")) return;
+    const cheio = parseNum(g("VL PAGO") || g("VL TOTAL"));
+    const metade = fonte === "pim_sp" ? parseNum(g("50%")) : 0;
+    const valor = metade > 0 ? metade : cheio;
+    if (!valor) return;
+    // DATA DE PGTO = data lançada/programada no sistema; se ainda não chegou, está "a pagar"
     const dt = parseData(g("DATA DE PGTO"));
-    const valor = parseNum(g("VL PAGO") || g("VL TOTAL"));
+    const pago = !!dt && dt <= hojeISO();
     out.push({
       id: `${fonte}${n + 2}`,
       fonte,
       contrato: g("CD USUARIO"),
       cliente: g("NM USUARIO"),
-      empresa: "",
+      empresa: fonte === "pim_sp" ? g("NM USUARIO") : "",
       cpf: "",
       vendedor,
       codVendedor: "",
       supervisor: norm(g("SUPERVISOR")),
       filial: "NDI SP",
       parcela: "",
-      percentual: "",
-      valorBase: 0,
+      percentual: metade > 0 ? "50%" : "100%",
+      valorBase: cheio,
       valor,
-      valorPago: st === "pago" ? valor : 0,
+      valorPago: pago ? valor : 0,
       dataVenda: dt,
       mes: dt.slice(0, 7),
-      dataPgto: st === "pago" ? dt : "",
-      dataPrevista: "",
-      status: st,
-      statusTexto: stTxt,
-      repique: norm(g("REPIQUE")).startsWith("S"),
+      dataPgto: pago ? dt : "",
+      dataPrevista: pago ? "" : dt,
+      status: pago ? "pago" : "programado",
+      statusTexto: metade > 0 ? "50%" : "100%",
+      repique: false,
       parcela2: "nao_prevista",
       parcela3: "nao_prevista",
     });
@@ -293,7 +301,8 @@ export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancament
 
 // ======================= carga + cache =======================
 
-type Cache = { lancamentos: Lancamento[]; atualizadoEm: Date; erros: string[]; tentarDepois?: number };
+// pimInfo: aba PIM (só informação das notas, não é pagamento) — usada nas análises de repique / sem adesão
+type Cache = { lancamentos: Lancamento[]; pimInfo: Lancamento[]; atualizadoEm: Date; erros: string[]; tentarDepois?: number };
 let cache: Cache | null = null;
 
 // Apelidos de supervisor (aba "Apelidos" da planilha Acessos Painel):
@@ -376,14 +385,14 @@ async function lerAbasColunas(sheetId: string, specs: { aba: string; nomes: stri
 const COL_PAGAMENTOS = ["Transferencia", "Data Status", "Supervisor", "Valor Vendedor", "Filial", "Auditoria", "Cod. Vendedor", "Vendedor", "Status", "Valor Contrato", "Data Solicitação", "Contrato", "Cliente", "Repique", "%", "Ref", "Vencimento"];
 const COL_PGTOS150 = ["Contrato", "Cod. Vendedor", "2ª PARCELA", "VALOR 2", "3ª PARCELA", "VALOR 3", "Status 2ª", "Status 3ª", "Data Venda", "CPF"];
 const COL_NDI = ["VENDEDOR", "CD USUARIO", "STATUS DE PGTO", "STATUS PG", "VENCIMENTO", "VL COMISSAO", "VL PAGO", "EMPRESA", "NM USUARIO", "CD VENDEDOR", "SUPERVISOR", "FILIAL", "PARCELA", "%", "VL BASE", "DATA DE PGTO", "DT PG 8ª", "REPIQUE/USUARIO ANT."];
-const COL_ADT = ["SUPERVISOR", "VENDEDOR", "CD USUARIO", "NM USUARIO", "VL PAGO", "VL TOTAL", "REPIQUE", "DATA DE PGTO", "STATUS"];
+const COL_ADT = ["SUPERVISOR", "VENDEDOR", "CD USUARIO", "NM USUARIO", "VL PAGO", "VL TOTAL", "50%", "REPIQUE", "DATA DE PGTO"];
 
 async function carregar(): Promise<Cache> {
-  if (isDemo) return { lancamentos: gerarDemo(), atualizadoEm: new Date(), erros: [] };
+  if (isDemo) return { lancamentos: gerarDemo(), pimInfo: [], atualizadoEm: new Date(), erros: [] };
   const erros: string[] = [];
   const v = config.vendasSheetId;
   const s = config.ndiSheetId;
-  const [mapaApelidos, [pag, p150], [pim, per, vpim, vind, apim, aind]] = await Promise.all([
+  const [mapaApelidos, [pag, p150], [pim, vpim, vind, apim, aind]] = await Promise.all([
     lerApelidos(),
     lerAbasColunas(v, [
       { aba: config.abaPagamentos, nomes: COL_PAGAMENTOS },
@@ -391,7 +400,6 @@ async function carregar(): Promise<Cache> {
     ], erros),
     lerAbasColunas(s, [
       { aba: config.abaPim, nomes: COL_NDI },
-      { aba: config.abaPericia, nomes: COL_NDI },
       { aba: config.abaVitPim, nomes: COL_NDI },
       { aba: config.abaVitInd, nomes: COL_NDI },
       { aba: config.abaAdtPim, nomes: COL_ADT },
@@ -400,19 +408,18 @@ async function carregar(): Promise<Cache> {
   ]);
   const lancamentos = [
     ...montarPagamentos(pag, p150),
-    ...montarNdi(pim, "pim_sp"),
-    ...montarNdi(per, "ind_sp"),
+    ...montarAdiantamento(apim, "pim_sp"),
+    ...montarAdiantamento(aind, "ind_sp"),
     ...montarNdi(vpim, "vit_pim"),
     ...montarNdi(vind, "vit_ind"),
-    ...montarAdiantamento(apim, "adt_pim"),
-    ...montarAdiantamento(aind, "adt_ind"),
   ].sort((a, b) => b.dataVenda.localeCompare(a.dataVenda));
   if (mapaApelidos) {
     apelidos = mapaApelidos;
     apelidosEm = Date.now();
   }
-  for (const l of lancamentos) l.supervisor = apelidar(l.supervisor);
-  return { lancamentos, atualizadoEm: new Date(), erros };
+  const pimInfo = montarNdi(pim, "pim_sp");
+  for (const l of [...lancamentos, ...pimInfo]) l.supervisor = apelidar(l.supervisor);
+  return { lancamentos, pimInfo, atualizadoEm: new Date(), erros };
 }
 
 export async function getDados(forcar = false): Promise<Cache> {
