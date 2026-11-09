@@ -22,6 +22,8 @@ export const config = {
   // Planilha separada onde ficam os logins dos supervisores (aba "Usuarios")
   acessosSheetId: process.env.ACESSOS_SHEET_ID || "",
   abaUsuarios: process.env.ABA_USUARIOS || "Usuarios",
+  // LIVRO 2025 (dono das empresas PIM pelo código de 5 dígitos), usado nos estornos da Hapvida
+  livroSheetId: process.env.LIVRO_SHEET_ID ?? "1GYoegVA4q9SGwxbdPdizOXyf21NuXue1Pcf3nOKYN98",
 
   // Conta de serviço do Google (JSON inteiro em uma variável)
   googleCredentials: process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "",
