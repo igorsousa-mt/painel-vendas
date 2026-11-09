@@ -1,5 +1,6 @@
 import { config, isDemo } from "./config";
 import { batchGet } from "./sheets";
+import { getEstornos, type EstornoHap } from "./hapvidaEst";
 import { gerarDemo } from "./demo";
 
 // ======================= tipos =======================
@@ -256,6 +257,58 @@ const hojeISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Americ
 //  - ADIANT. PIM: col. E (VL PAGO) = valor cheio; se a col. F (50%) tiver valor, foi pago 50% (o valor da F); senão, 100%.
 //  - ADIANT. IND: col. E (VL TOTAL), sempre 100%.
 //  - Repiques não entram (não são pagos).
+/**
+ * Estornos do Portal de Comissão: o relatório não traz vendedor, então o vendedor/supervisor vêm do
+ * lançamento da planilha com o mesmo contrato / CD USUARIO. Se a planilha já tem esse contrato como
+ * estorno, não duplica.
+ */
+export function montarEstornosHap(estornos: EstornoHap[], base: Lancamento[], pimInfo: Lancamento[]): Lancamento[] {
+  const porCod = new Map<string, Lancamento[]>();
+  const add = (k: string, l: Lancamento) => k && (porCod.get(k) || porCod.set(k, []).get(k)!).push(l);
+  for (const l of [...base, ...pimInfo]) {
+    const k = String(l.contrato || "").trim().toUpperCase();
+    add(k, l);
+    if (k.length > 11) add(k.slice(0, 11), l);
+  }
+  const out: Lancamento[] = [];
+  estornos.forEach((e, i) => {
+    if (!e.desconto) return;
+    const achados = porCod.get(e.codBenef) || porCod.get(e.codBenef.slice(0, 11)) || [];
+    if (achados.some((l) => l.status === "estorno")) return; // já lançado na planilha
+    const ref = achados.find((l) => l.fonte !== "vit_pim" && l.fonte !== "vit_ind") || achados[0];
+    const pim = e.tipo.includes("PIM") || e.tipo.includes("MPE");
+    const fonte: FonteKey = ref ? ref.fonte : e.codigo === "0241" ? (pim ? "pim_sp" : "ind_sp") : "ind_ne";
+    const dt = e.dtCancelamento || e.dtCadastro;
+    out.push({
+      id: `est${i}`,
+      fonte,
+      contrato: e.codBenef,
+      cliente: ref?.cliente || e.beneficiario,
+      empresa: ref?.empresa || "",
+      cpf: ref?.cpf || "",
+      vendedor: ref?.vendedor || "",
+      codVendedor: ref?.codVendedor || "",
+      supervisor: ref?.supervisor || "SEM SUPERVISOR",
+      filial: ref?.filial || e.codigo,
+      parcela: "",
+      percentual: "",
+      valorBase: e.mensalidade,
+      valor: e.desconto,
+      valorPago: 0,
+      dataVenda: dt,
+      mes: dt.slice(0, 7),
+      dataPgto: "",
+      dataPrevista: "",
+      status: "estorno",
+      statusTexto: `Estorno Hapvida · lote ${e.lote}`,
+      repique: false,
+      parcela2: "nao_prevista",
+      parcela3: "nao_prevista",
+    });
+  });
+  return out;
+}
+
 export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancamento[] {
   if (rows.length < 2) return [];
   const col = colunas(rows[0]);
@@ -395,8 +448,9 @@ async function carregar(): Promise<Cache> {
   const erros: string[] = [];
   const v = config.vendasSheetId;
   const s = config.ndiSheetId;
-  const [mapaApelidos, [pag, p150], [pim, vpim, vind, apim, aind]] = await Promise.all([
+  const [mapaApelidos, est, [pag, p150], [pim, vpim, vind, apim, aind]] = await Promise.all([
     lerApelidos(),
+    getEstornos().catch(() => ({ estornos: [] as EstornoHap[] })),
     lerAbasColunas(v, [
       { aba: config.abaPagamentos, nomes: COL_PAGAMENTOS },
       { aba: config.abaPgtos150, nomes: COL_PGTOS150 },
@@ -415,12 +469,15 @@ async function carregar(): Promise<Cache> {
     ...montarAdiantamento(aind, "ind_sp"),
     ...montarNdi(vpim, "vit_pim"),
     ...montarNdi(vind, "vit_ind"),
-  ].sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
+  ];
   if (mapaApelidos) {
     apelidos = mapaApelidos;
     apelidosEm = Date.now();
   }
   const pimInfo = montarNdi(pim, "pim_sp");
+  // estornos que vêm direto do Portal de Comissão da Hapvida
+  lancamentos.push(...montarEstornosHap(est.estornos, lancamentos, pimInfo));
+  lancamentos.sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
   for (const l of [...lancamentos, ...pimInfo]) l.supervisor = apelidar(l.supervisor);
   return { lancamentos, pimInfo, atualizadoEm: new Date(), erros };
 }
