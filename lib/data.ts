@@ -27,6 +27,9 @@ export const STATUS: Record<StatusKey, { label: string; cor: string; ajuda: stri
 
 export type FonteKey = "ind_ne" | "pim_sp" | "ind_sp" | "vit_pim" | "vit_ind";
 
+// na lista de lançamentos: Individual, PIM SP e Individual SP primeiro; vitalício por último
+const vitalicioPorUltimo = (f: FonteKey) => (f === "vit_pim" || f === "vit_ind" ? 1 : 0);
+
 export const FONTES: Record<FonteKey, { label: string; curto: string; grupo: string }> = {
   ind_ne: { label: "Individual – 1ª Parcela (Pagamentos)", curto: "Individual", grupo: "1 Parcela do Vendedor" },
   pim_sp: { label: "PIM SP", curto: "PIM SP", grupo: "NDI SP" },
@@ -412,7 +415,7 @@ async function carregar(): Promise<Cache> {
     ...montarAdiantamento(aind, "ind_sp"),
     ...montarNdi(vpim, "vit_pim"),
     ...montarNdi(vind, "vit_ind"),
-  ].sort((a, b) => b.dataVenda.localeCompare(a.dataVenda));
+  ].sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
   if (mapaApelidos) {
     apelidos = mapaApelidos;
     apelidosEm = Date.now();
