@@ -15,6 +15,7 @@ export type Usuario = {
   supervisores: string[]; // nomes exatamente como na coluna "Supervisor" da planilha
   senhaHash: string;
   ativo: boolean;
+  trocarSenha: boolean; // precisa criar a própria senha no próximo acesso
   linha?: number; // linha na aba Usuarios
 };
 export type Sessao = Omit<Usuario, "senhaHash" | "linha">;
@@ -25,8 +26,8 @@ const segredo = () => new TextEncoder().encode(config.sessionSecret);
 // ---------- usuários ----------
 
 const demoUsuarios: Usuario[] = [
-  { login: "master", nome: "Controle (Master)", perfil: "master", supervisores: [], senhaHash: bcrypt.hashSync("demo123", 8), ativo: true },
-  { login: "estrelas", nome: "Supervisor Estrelas", perfil: "supervisor", supervisores: ["ESTRELAS"], senhaHash: bcrypt.hashSync("demo123", 8), ativo: true },
+  { login: "master", nome: "Controle (Master)", perfil: "master", supervisores: [], senhaHash: bcrypt.hashSync("demo123", 8), ativo: true, trocarSenha: false },
+  { login: "estrelas", nome: "Supervisor Estrelas", perfil: "supervisor", supervisores: ["ESTRELAS"], senhaHash: bcrypt.hashSync("demo123", 8), ativo: true, trocarSenha: false },
 ];
 
 let cacheUsuarios: { lista: Usuario[]; em: number } | null = null;
@@ -35,7 +36,7 @@ function masterFixo(): Usuario | null {
   if (!config.masterLogin) return null;
   const hash = config.masterPasswordHash || (config.masterPassword ? bcrypt.hashSync(config.masterPassword, 8) : "");
   if (!hash) return null;
-  return { login: config.masterLogin, nome: "Master", perfil: "master", supervisores: [], senhaHash: hash, ativo: true };
+  return { login: config.masterLogin, nome: "Master", perfil: "master", supervisores: [], senhaHash: hash, ativo: true, trocarSenha: false };
 }
 
 export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
@@ -45,7 +46,7 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
   if (config.acessosSheetId) {
     let rows: string[][];
     try {
-      [rows] = await batchGet(config.acessosSheetId, [`'${config.abaUsuarios}'!A2:F`]);
+      [rows] = await batchGet(config.acessosSheetId, [`'${config.abaUsuarios}'!A2:G`]);
     } catch (e) {
       // se o Google falhar, não derruba quem já está logado: usa a última lista conhecida
       console.error("Falha lendo Usuarios:", e);
@@ -63,6 +64,7 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
         supervisores: String(r[3] || "").split(/[;,]/).map(norm).filter(Boolean),
         senhaHash: String(r[4] || "").trim(),
         ativo: norm(r[5] || "SIM") !== "NAO",
+        trocarSenha: norm(r[6]) === "SIM",
         linha: i + 2,
       }))
       .filter((u) => u.login);
@@ -92,11 +94,12 @@ export async function salvarUsuario(dados: {
   supervisores: string[];
   senha?: string;
   ativo: boolean;
+  trocarSenha?: boolean; // padrão: senha definida pelo master obriga a pessoa a trocar no 1º acesso
 }) {
   if (isDemo) {
     const existente = demoUsuarios.find((u) => u.login === dados.login);
     const senhaHash = dados.senha ? bcrypt.hashSync(dados.senha, 10) : existente?.senhaHash || "";
-    const novo = { ...dados, senhaHash };
+    const novo = { ...dados, senhaHash, trocarSenha: dados.senha ? dados.trocarSenha ?? true : existente?.trocarSenha ?? false };
     if (existente) Object.assign(existente, novo);
     else demoUsuarios.push(novo);
     return;
@@ -113,19 +116,32 @@ export async function salvarUsuario(dados: {
     dados.supervisores.join(", "),
     senhaHash,
     dados.ativo ? "SIM" : "NAO",
+    (dados.senha ? dados.trocarSenha ?? true : existente?.trocarSenha) ? "SIM" : "NAO",
   ];
   if (existente?.linha) {
-    await updateRange(config.acessosSheetId, `'${config.abaUsuarios}'!A${existente.linha}:F${existente.linha}`, [linha]);
+    await updateRange(config.acessosSheetId, `'${config.abaUsuarios}'!A${existente.linha}:G${existente.linha}`, [linha]);
   } else {
-    await appendRows(config.acessosSheetId, `'${config.abaUsuarios}'!A:F`, [linha]);
+    await appendRows(config.acessosSheetId, `'${config.abaUsuarios}'!A:G`, [linha]);
   }
   cacheUsuarios = null;
+}
+
+/** A própria pessoa troca a senha (pede a senha atual). */
+export async function trocarMinhaSenha(login: string, atual: string, nova: string): Promise<string | null> {
+  const u = await acharUsuario(login);
+  if (!u || !u.linha) return "Este login não pode trocar a senha por aqui.";
+  if (!(await bcrypt.compare(atual, u.senhaHash))) return "A senha atual está incorreta.";
+  if (nova.length < 6) return "A nova senha precisa ter pelo menos 6 caracteres.";
+  if (nova === atual) return "A nova senha precisa ser diferente da atual.";
+  if (/^(123456|1234567|12345678|654321|000000|111111)$/.test(nova)) return "Escolha uma senha menos óbvia.";
+  await salvarUsuario({ login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, senha: nova, ativo: u.ativo, trocarSenha: false });
+  return null;
 }
 
 // ---------- sessão ----------
 
 export async function criarSessao(u: Usuario) {
-  const s: Sessao = { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo };
+  const s = { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo };
   const token = await new SignJWT(s as unknown as Record<string, unknown>)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -152,7 +168,7 @@ export async function getSessao(): Promise<Sessao | null> {
     const { payload } = await jwtVerify(token, segredo());
     const u = await acharUsuario(String(payload.login));
     if (!u || !u.ativo) return null;
-    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo };
+    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha: u.trocarSenha };
   } catch {
     return null;
   }
@@ -161,6 +177,7 @@ export async function getSessao(): Promise<Sessao | null> {
 export async function exigirSessao(): Promise<Sessao> {
   const s = await getSessao();
   if (!s) redirect("/login");
+  if (s.trocarSenha) redirect("/senha");
   return s;
 }
 
