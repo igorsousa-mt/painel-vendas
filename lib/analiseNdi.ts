@@ -52,9 +52,9 @@ function resumo(cod: string, ls: Lancamento[]): GrupoNdi {
 
 let memo: { ref: Lancamento[]; repique: GrupoNdi[]; semAdesao: GrupoNdi[] } | null = null;
 
-export function analisarNdi(lancamentos: Lancamento[]) {
+export function analisarNdi(lancamentos: Lancamento[], pimInfo: Lancamento[]) {
   if (memo && memo.ref === lancamentos) return memo;
-  const pim = lancamentos.filter((l) => l.fonte === "pim_sp" && num(l.parcela));
+  const pim = pimInfo.filter((l) => num(l.parcela));
   const vit = lancamentos.filter((l) => l.fonte === "vit_pim" && num(l.parcela));
   const empPim = new Set(pim.map(codEmp));
 
