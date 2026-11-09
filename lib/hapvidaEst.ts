@@ -2,7 +2,7 @@
 // gravados na planilha "Acessos Painel", aba "Hapvida Estornos" (+ resumo da coleta em "Hapvida Coleta" E1:F2).
 // Não importa nada de ./data (data.ts é que usa este arquivo).
 import { config, isDemo } from "./config";
-import { batchGet, clearRange, garantirAba, updateRange } from "./sheets";
+import { appendRows, batchGet, clearRange, garantirAba, updateRange } from "./sheets";
 
 const ABA = "Hapvida Estornos";
 const ABA_META = "Hapvida Coleta";
@@ -68,22 +68,33 @@ export async function getEstornos(forcar = false): Promise<Cache> {
   }
 }
 
-/** Grava o resultado do robô. Códigos que falharam mantêm as linhas da coleta anterior. */
-export async function gravarEstornos(d: { coletadoEm: string; refs: string[]; pracas: ColetaEst["pracas"]; estornos: string[][] }) {
+/**
+ * Grava o resultado do robô (pode vir em partes: parte 0 limpa a aba, as seguintes acrescentam).
+ * Códigos que falharam mantêm as linhas da coleta anterior.
+ */
+export async function gravarEstornos(d: { coletadoEm: string; refs: string[]; pracas: ColetaEst["pracas"]; estornos: string[][]; parte?: number; partes?: number }) {
   const id = config.acessosSheetId;
-  await garantirAba(id, ABA);
-  await garantirAba(id, ABA_META);
-  const falharam = new Set(d.pracas.filter((p) => !p.ok).map((p) => p.codigo));
-  let mantidos: string[][] = [];
-  if (falharam.size) {
-    const [ant] = await batchGet(id, [`'${ABA}'!A2:M`]);
-    mantidos = ant.filter((r) => falharam.has(String(r[0])));
-  }
+  const parte = d.parte ?? 0;
+  const partes = d.partes ?? 1;
   const fix = (rows: string[][]) => rows.map((r) => CAB.map((_, i) => String(r[i] ?? "")));
-  await clearRange(id, `'${ABA}'!A:M`);
-  await updateRange(id, `'${ABA}'!A1`, [CAB, ...fix(d.estornos), ...fix(mantidos)]);
-  const coleta: ColetaEst = { em: d.coletadoEm, refs: d.refs, pracas: d.pracas };
-  await updateRange(id, `'${ABA_META}'!E1:F2`, [["Estornos (JSON)", "Atualizado em"], [JSON.stringify(coleta), new Date(d.coletadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })]]);
+  let mantidos: string[][] = [];
+  if (parte === 0) {
+    await garantirAba(id, ABA);
+    await garantirAba(id, ABA_META);
+    const falharam = new Set(d.pracas.filter((p) => !p.ok).map((p) => p.codigo));
+    if (falharam.size) {
+      const [ant] = await batchGet(id, [`'${ABA}'!A2:M`]);
+      mantidos = ant.filter((r) => falharam.has(String(r[0])));
+    }
+    await clearRange(id, `'${ABA}'!A:M`);
+    await updateRange(id, `'${ABA}'!A1`, [CAB, ...fix(mantidos), ...fix(d.estornos)]);
+  } else if (d.estornos.length) {
+    await appendRows(id, `'${ABA}'!A:M`, fix(d.estornos));
+  }
+  if (parte === partes - 1) {
+    const coleta: ColetaEst = { em: d.coletadoEm, refs: d.refs, pracas: d.pracas };
+    await updateRange(id, `'${ABA_META}'!E1:F2`, [["Estornos (JSON)", "Atualizado em"], [JSON.stringify(coleta), new Date(d.coletadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })]]);
+  }
   cache = null;
-  return { estornos: d.estornos.length, mantidos: mantidos.length };
+  return { parte: parte + 1, partes, estornos: d.estornos.length, mantidos: mantidos.length };
 }
