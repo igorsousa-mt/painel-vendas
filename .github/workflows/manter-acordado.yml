@@ -1,0 +1,17 @@
+name: Manter o site acordado
+
+on:
+  schedule:
+    # a cada 5 minutos, das 9h às 20h (Brasília), só em 09/11
+    - cron: "*/5 12-23 9 11 *"
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          for p in api/aquecer login "" producao andamento conferencia; do
+            curl -s -o /dev/null -w "$p %{http_code} %{time_total}s\n" --max-time 60 "https://painel-vendas-silk.vercel.app/$p" || true
+          done
