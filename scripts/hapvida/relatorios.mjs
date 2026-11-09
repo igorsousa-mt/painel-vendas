@@ -138,8 +138,7 @@ await Promise.all(
           break;
         } catch (e) {
           erro = String(e?.message || e);
-          if (/login recusado/.test(erro)) break;
-          // falha de rede ("fetch failed"/timeout): espera um pouco e tenta de novo
+          // falha de rede ou login recusado (o webhap às vezes recusa quando está instável): espera e tenta de novo
           if (tentativa < 3) await new Promise((r) => setTimeout(r, 30_000 * tentativa));
         }
       }
