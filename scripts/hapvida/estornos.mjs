@@ -102,14 +102,16 @@ if (!codigos.length) {
   process.exit(1);
 }
 
-// meses de referência: de ESTORNOS_DESDE (mm/aaaa) até o mês atual
+// meses de referência: do mês atual para trás, até onde o portal tiver lotes
+// (para quando passar 12 meses seguidos sem nenhum lote, ou chegar em ESTORNOS_DESDE, padrão 01/2018)
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-const [dm, da] = String(process.env.ESTORNOS_DESDE || "10/2026").split("/").map(Number);
-const refs = [];
-for (let d = new Date(da, dm - 1, 1); d <= hoje; d.setMonth(d.getMonth() + 1)) refs.push(`${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`);
-console.log(`Estornos das referências ${refs.join(", ")} em ${codigos.length} códigos`);
+const [dm, da] = String(process.env.ESTORNOS_DESDE || "01/2018").split("/").map(Number);
+const limite = new Date(da, dm - 1, 1);
+const ref = (d) => `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+const refsVistas = new Set();
+console.log(`Estornos de todos os meses disponíveis (até ${ref(limite)}) em ${codigos.length} códigos`);
 
-const resultado = { coletadoEm: new Date().toISOString(), refs, pracas: [], estornos: [] };
+const resultado = { coletadoEm: new Date().toISOString(), refs: [], pracas: [], estornos: [] };
 for (const c of codigos) {
   const t0 = Date.now();
   let erro = "";
@@ -119,13 +121,18 @@ for (const c of codigos) {
       await s.login(c.codigo, c.senha);
       const linhas = [];
       let lotesComEstorno = 0;
-      for (const ref of refs) {
-        for (const l of await s.lotes(ref)) {
+      let vazios = 0;
+      for (const d = new Date(hoje.getFullYear(), hoje.getMonth(), 1); d >= limite && vazios < 12; d.setMonth(d.getMonth() - 1)) {
+        const r = ref(d);
+        const lotes = await s.lotes(r);
+        vazios = lotes.length ? 0 : vazios + 1;
+        if (lotes.length) refsVistas.add(r);
+        for (const l of lotes) {
           if (!l.estorno) continue;
           lotesComEstorno++;
           for (const e of lerCsv(await s.baixarEstorno(l.estorno))) {
             linhas.push([
-              c.codigo, ref, l.lote || e["LOTE"], e["TIPO COMISSAO"] || l.tipo, e["CODIGO BENEFICIARIO"], e["BENEFICIARIO"],
+              c.codigo, r, l.lote || e["LOTE"], e["TIPO COMISSAO"] || l.tipo, e["CODIGO BENEFICIARIO"], e["BENEFICIARIO"],
               e["DT CADASTRAMENTO"], e["DT CANCELAMENTO"], e["VL MENSALIDADE"], e["VALOR DE COMISSAO"], e["% MULTA"], e["VALOR DO DESCONTO"],
               e["COMISSIONADO"] || c.empresa,
             ]);
@@ -148,11 +155,25 @@ for (const c of codigos) {
   }
 }
 
+resultado.refs = [...refsVistas].sort((a, b) => a.slice(3) + a.slice(0, 2) < b.slice(3) + b.slice(0, 2) ? -1 : 1);
+console.log(`Meses com lotes: ${resultado.refs[0] || "-"} a ${resultado.refs.at(-1) || "-"} · total ${resultado.estornos.length} estornos`);
+
 const url = (process.env.PAINEL_URL || "https://painel-vendas-silk.vercel.app") + "/api/hapvida/estornos";
-const res = await fetch(url, {
-  method: "POST",
-  headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
-  body: JSON.stringify(resultado),
-});
-console.log(`Envio ao painel: ${res.status} ${await res.text()}`);
-if (!res.ok || resultado.pracas.every((p) => !p.ok)) process.exit(1);
+// manda em partes (o painel aceita no máximo ~4 MB por envio)
+const TAM = 2500;
+const partes = Math.max(1, Math.ceil(resultado.estornos.length / TAM));
+let falhou = false;
+for (let i = 0; i < partes; i++) {
+  const corpo = { ...resultado, estornos: resultado.estornos.slice(i * TAM, (i + 1) * TAM), parte: i, partes };
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
+    body: JSON.stringify(corpo),
+  });
+  console.log(`Envio ao painel (parte ${i + 1}/${partes}): ${res.status} ${await res.text()}`);
+  if (!res.ok) {
+    falhou = true;
+    break;
+  }
+}
+if (falhou || resultado.pracas.every((p) => !p.ok)) process.exit(1);
