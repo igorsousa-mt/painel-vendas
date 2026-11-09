@@ -1,21 +1,20 @@
 import Link from "next/link";
 import { exigirSessao } from "@/lib/auth";
-import { garantirApelidos, apelidar, getDados, norm, STATUS, type Lancamento } from "@/lib/data";
+import { garantirApelidos, apelidar, getDados, norm, type Lancamento } from "@/lib/data";
 import { getOrcamentos, type Orcamento } from "@/lib/hapvida";
 import { analisarNdi, type GrupoNdi } from "@/lib/analiseNdi";
 import { getProducao } from "@/lib/producao";
-import { getRelatorios, type ContratoHap, type ParcelaHap } from "@/lib/hapvidaRel";
+import { getRelatorios, type ParcelaHap } from "@/lib/hapvidaRel";
 import { brl, int, dataBR, titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const INATIVO = /CANCEL|SUSPEN|INATIV|EXCLU|RESCI|DESLIG|INADIMP|BLOQ/;
 const chave = (c: string) => String(c || "").trim().toUpperCase().slice(0, 11);
 
-type Aba = "parcelas" | "portal" | "repique" | "adesao" | "cancelados";
-const ABAS: Aba[] = ["parcelas", "portal", "repique", "adesao", "cancelados"];
+type Aba = "parcelas" | "portal" | "repique" | "adesao";
+const ABAS: Aba[] = ["parcelas", "portal", "repique", "adesao"];
 
 export default async function Conferencia({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sessao = await exigirSessao();
@@ -41,16 +40,6 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
   const meus = new Set(sessao.supervisores.map(apelidar));
   const visivel = (sup: string) => master || meus.has(sup);
   const fSup = sp.supervisor || "";
-
-  // 2) cancelados/inativos na Hapvida, mas na planilha como pago / a pagar
-  const cancelados: (ContratoHap & { supervisor: string; l: Lancamento })[] = [];
-  for (const c of rel.contratos) {
-    if (!INATIVO.test(c.situacao)) continue;
-    for (const l of porContrato.get(chave(c.contrato)) || []) {
-      if (!["pago", "programado", "auditoria"].includes(l.status)) continue;
-      if (visivel(l.supervisor) && (!fSup || l.supervisor === fSup)) cancelados.push({ ...c, supervisor: l.supervisor, l });
-    }
-  }
 
   // 3) parcela confirmada na Hapvida, ainda não paga na planilha (Pgtos 150%)
   const vistos = new Set<string>();
@@ -80,16 +69,15 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
   const adesao = filtraNdi(ndi.semAdesao);
 
   // tudo do mais novo para o mais antigo
-  cancelados.sort((a, b) => b.dataCadastro.localeCompare(a.dataCadastro));
   parcelas.sort((a, b) => b.dataCadastro.localeCompare(a.dataCadastro));
   portal.sort((a, b) => (b.dataStatus || b.dataEnvio).localeCompare(a.dataStatus || a.dataEnvio));
   repique.sort((a, b) => b.ultimoVenc.localeCompare(a.ultimoVenc));
   adesao.sort((a, b) => b.ultimoVenc.localeCompare(a.ultimoVenc));
 
   const aba: Aba = ABAS.includes(sp.aba as Aba) ? (sp.aba as Aba) : "parcelas";
-  const qtd: Record<Aba, number> = { cancelados: cancelados.length, parcelas: parcelas.length, portal: portal.length, repique: repique.length, adesao: adesao.length };
-  const NOMES_ABA: Record<Aba, string> = { parcelas: "Parcelas confirmadas", portal: "Portal × analítico", repique: "Repiques", adesao: "Sem adesão", cancelados: "Canceladas" };
-  const sups = [...new Set([...parcelas, ...portal, ...repique, ...adesao, ...cancelados].map((x) => x.supervisor))].sort();
+  const qtd: Record<Aba, number> = { parcelas: parcelas.length, portal: portal.length, repique: repique.length, adesao: adesao.length };
+  const NOMES_ABA: Record<Aba, string> = { parcelas: "Parcelas confirmadas", portal: "Portal × analítico", repique: "Repiques", adesao: "Sem adesão" };
+  const sups = [...new Set([...parcelas, ...portal, ...repique, ...adesao].map((x) => x.supervisor))].sort();
   const link = (muda: Record<string, string>) => `/conferencia?${new URLSearchParams(Object.entries({ aba, supervisor: fSup, ...muda }).filter(([, v]) => v))}`;
   const coleta = rel.coleta;
   const falhas = coleta?.pracas.filter((p) => !p.ok) || [];
@@ -142,23 +130,6 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
         )}
 
         <div className="card tabela-wrap" style={{ marginTop: 12 }}>
-          {aba === "cancelados" && (
-            <table className="cartoes">
-              <thead><tr><th>Cadastro</th><th>Cliente / contrato</th><th>Vendedor</th><th>Situação na Hapvida</th><th>Pagamento</th><th className="r">Comissão</th></tr></thead>
-              <tbody>
-                {cancelados.map((c) => (
-                  <tr key={`${c.l.id}-${c.contrato}`}>
-                    <td className="num" data-r="Cadastro">{dataBR(c.dataCadastro)}</td>
-                    <td className="lead"><span className="nome">{titulo(c.l.cliente || c.usuario)}</span><div className="muted small">{c.contrato}</div></td>
-                    <td data-r="Vendedor">{titulo(c.l.vendedor)}<div className="muted small">{titulo(c.supervisor)}</div></td>
-                    <td data-r="Hapvida"><span className="selo c-vermelho">{titulo(c.situacao)}</span></td>
-                    <td data-r="Pagamento"><span className={`selo c-${STATUS[c.l.status].cor}`}>{STATUS[c.l.status].label}</span>{c.l.dataPgto && <div className="muted small">pago {dataBR(c.l.dataPgto)}</div>}</td>
-                    <td className="r num" data-r="Comissão">{brl(c.l.valor)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
           {aba === "parcelas" && (
             <table className="cartoes">
               <thead><tr><th>Parcela</th><th>Cliente / usuário</th><th>Vendedor</th><th>Cadastro</th><th>Pagamento</th><th className="r">Valor base</th></tr></thead>
