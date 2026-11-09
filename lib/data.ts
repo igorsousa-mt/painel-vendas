@@ -268,6 +268,8 @@ export type DonosExtra = {
   contratoVend: Map<string, string>; // Pgtos 150%: contrato (11) -> cód. vendedor
   porCodVend: Map<string, Dono>; // cód. vendedor -> vendedor/supervisor
   empresas: Map<string, Dono>; // LIVRO 2025: código da empresa (5 primeiros da carteirinha) -> dono
+  usuarios: Map<string, string>; // relatórios analíticos (notas): CD USUARIO -> cód. vendedor
+  empresasVend: Map<string, string>; // relatórios analíticos: código da empresa -> cód. vendedor
 };
 
 export function montarEstornosHap(estornos: EstornoHap[], base: Lancamento[], pimInfo: Lancamento[], extra?: DonosExtra): Lancamento[] {
@@ -287,8 +289,11 @@ export function montarEstornosHap(estornos: EstornoHap[], base: Lancamento[], pi
     // sem lançamento: Pgtos 150% (contrato -> vendedor) e LIVRO 2025 (empresa, 5 primeiros dígitos)
     let dono: Dono | undefined;
     if (!ref && extra) {
+      // ordem: usuário no analítico das notas -> contrato na Pgtos 150% -> empresa no analítico -> empresa no LIVRO 2025
+      const cu = extra.usuarios.get(e.codBenef);
       const cv = extra.contratoVend.get(e.codBenef.slice(0, 11));
-      dono = (cv && extra.porCodVend.get(cv)) || extra.empresas.get(e.codBenef.slice(0, 5)) || undefined;
+      const ce = extra.empresasVend.get(e.codBenef.slice(0, 5));
+      dono = (cu && extra.porCodVend.get(cu)) || (cv && extra.porCodVend.get(cv)) || (ce && extra.porCodVend.get(ce)) || extra.empresas.get(e.codBenef.slice(0, 5)) || undefined;
       if (!dono && cv) dono = { vendedor: "", codVendedor: cv, supervisor: "" };
     }
     const pim = e.tipo.includes("PIM") || e.tipo.includes("MPE");
@@ -438,9 +443,11 @@ async function donosExtra(p150: string[][], lancamentos: Lancamento[]): Promise<
   const porCodVend = new Map<string, Dono>();
   for (const l of lancamentos) if (l.codVendedor && l.vendedor && !porCodVend.has(l.codVendedor)) porCodVend.set(l.codVendedor, { vendedor: l.vendedor, codVendedor: l.codVendedor, supervisor: l.supervisor });
   const empresas = new Map<string, Dono>();
-  // cópia do LIVRO 2025 enviada manualmente (data/livro.json): empresa (5 dígitos) e vendedores
+  // cópia enviada manualmente (data/livro.json): LIVRO 2025 + relatórios analíticos das notas (jul-set/2026)
   for (const [cod, [vendedor, codVendedor, supervisor]] of Object.entries(livro.empresas as Record<string, string[]>)) empresas.set(cod, { vendedor, codVendedor, supervisor });
   for (const [cv, [vendedor, supervisor]] of Object.entries(livro.vendedores as Record<string, string[]>)) if (!porCodVend.has(cv)) porCodVend.set(cv, { vendedor, codVendedor: cv, supervisor });
+  const usuarios = new Map(Object.entries(livro.usuarios as Record<string, string>));
+  const empresasVend = new Map(Object.entries(livro.empresasVend as Record<string, string>));
   if (config.livroSheetId) {
     try {
       const [geral, bitix, espelho] = await batchGet(config.livroSheetId, ["'DADOS GERAL'!A2:C", "'BASE BITIX FORTALEZA'!V2:Z", "'ESPELHO PLANILHAS PIM'!S2:W"]);
@@ -462,7 +469,7 @@ async function donosExtra(p150: string[][], lancamentos: Lancamento[]): Promise<
       console.error("LIVRO 2025 não pôde ser lido (compartilhe com a conta do painel):", e);
     }
   }
-  return { contratoVend, porCodVend, empresas };
+  return { contratoVend, porCodVend, empresas, usuarios, empresasVend };
 }
 
 async function lerAbasColunas(sheetId: string, specs: { aba: string; nomes: string[] }[], erros: string[]): Promise<string[][][]> {
