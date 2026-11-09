@@ -127,7 +127,7 @@ await Promise.all(
       const p = fila.shift();
       const t0 = Date.now();
       let erro = "";
-      for (let tentativa = 1; tentativa <= 2; tentativa++) {
+      for (let tentativa = 1; tentativa <= 3; tentativa++) {
         try {
           const r = await coletarPraca(p.codigo, p.senha, inicio, fim);
           resultado.contratos.push(...r.contratos);
@@ -139,6 +139,8 @@ await Promise.all(
         } catch (e) {
           erro = String(e?.message || e);
           if (/login recusado/.test(erro)) break;
+          // falha de rede ("fetch failed"/timeout): espera um pouco e tenta de novo
+          if (tentativa < 3) await new Promise((r) => setTimeout(r, 30_000 * tentativa));
         }
       }
       if (erro) {
