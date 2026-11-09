@@ -1,0 +1,28 @@
+name: Hapvida - estornos
+
+on:
+  schedule:
+    # toda madrugada, 2h47 (horário de Brasília)
+    - cron: "47 5 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: hapvida-estornos
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: scripts/hapvida
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node estornos.mjs
+        env:
+          HAPVIDA_COMISSAO: ${{ secrets.HAPVIDA_COMISSAO }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
