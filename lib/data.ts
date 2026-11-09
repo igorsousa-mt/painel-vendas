@@ -2,6 +2,7 @@ import { config, isDemo } from "./config";
 import { batchGet } from "./sheets";
 import { getEstornos, type EstornoHap } from "./hapvidaEst";
 import { gerarDemo } from "./demo";
+import livro from "../data/livro.json";
 
 // ======================= tipos =======================
 
@@ -437,6 +438,9 @@ async function donosExtra(p150: string[][], lancamentos: Lancamento[]): Promise<
   const porCodVend = new Map<string, Dono>();
   for (const l of lancamentos) if (l.codVendedor && l.vendedor && !porCodVend.has(l.codVendedor)) porCodVend.set(l.codVendedor, { vendedor: l.vendedor, codVendedor: l.codVendedor, supervisor: l.supervisor });
   const empresas = new Map<string, Dono>();
+  // cópia do LIVRO 2025 enviada manualmente (data/livro.json): empresa (5 dígitos) e vendedores
+  for (const [cod, [vendedor, codVendedor, supervisor]] of Object.entries(livro.empresas as Record<string, string[]>)) empresas.set(cod, { vendedor, codVendedor, supervisor });
+  for (const [cv, [vendedor, supervisor]] of Object.entries(livro.vendedores as Record<string, string[]>)) if (!porCodVend.has(cv)) porCodVend.set(cv, { vendedor, codVendedor: cv, supervisor });
   if (config.livroSheetId) {
     try {
       const [geral, bitix, espelho] = await batchGet(config.livroSheetId, ["'DADOS GERAL'!A2:C", "'BASE BITIX FORTALEZA'!V2:Z", "'ESPELHO PLANILHAS PIM'!S2:W"]);
