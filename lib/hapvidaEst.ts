@@ -70,7 +70,7 @@ export async function getEstornos(forcar = false): Promise<Cache> {
 
 /**
  * Grava o resultado do robô (pode vir em partes: parte 0 limpa a aba, as seguintes acrescentam).
- * Códigos que falharam mantêm as linhas da coleta anterior.
+ * Guarda o histórico: só troca os meses coletados agora (e mantém os códigos que falharam).
  */
 export async function gravarEstornos(d: { coletadoEm: string; refs: string[]; pracas: ColetaEst["pracas"]; estornos: string[][]; parte?: number; partes?: number }) {
   const id = config.acessosSheetId;
@@ -81,11 +81,11 @@ export async function gravarEstornos(d: { coletadoEm: string; refs: string[]; pr
   if (parte === 0) {
     await garantirAba(id, ABA);
     await garantirAba(id, ABA_META);
+    // mantém da coleta anterior: códigos que falharam agora e meses que não foram coletados desta vez (histórico)
     const falharam = new Set(d.pracas.filter((p) => !p.ok).map((p) => p.codigo));
-    if (falharam.size) {
-      const [ant] = await batchGet(id, [`'${ABA}'!A2:M`]);
-      mantidos = ant.filter((r) => falharam.has(String(r[0])));
-    }
+    const refs = new Set(d.refs);
+    const [ant] = await batchGet(id, [`'${ABA}'!A2:M`]);
+    mantidos = ant.filter((r) => r[4] && (falharam.has(String(r[0])) || !refs.has(String(r[1]))));
     await clearRange(id, `'${ABA}'!A:M`);
     await updateRange(id, `'${ABA}'!A1`, [CAB, ...fix(mantidos), ...fix(d.estornos)]);
   } else if (d.estornos.length) {
