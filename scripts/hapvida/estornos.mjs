@@ -102,14 +102,16 @@ if (!codigos.length) {
   process.exit(1);
 }
 
-// meses de referência: do mês atual para trás, até onde o portal tiver lotes
-// (para quando passar 12 meses seguidos sem nenhum lote, ou chegar em ESTORNOS_DESDE, padrão 01/2018)
+// meses de referência: do mês atual para trás.
+//  - ESTORNOS_COMPLETO=1: até onde o portal tiver lotes (para após 12 meses seguidos sem lote, ou em ESTORNOS_DESDE, padrão 01/2018)
+//  - normal (toda madrugada): só os 3 últimos meses; o painel guarda os meses anteriores já coletados
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+const completo = String(process.env.ESTORNOS_COMPLETO || "") === "1";
 const [dm, da] = String(process.env.ESTORNOS_DESDE || "01/2018").split("/").map(Number);
-const limite = new Date(da, dm - 1, 1);
+const limite = completo ? new Date(da, dm - 1, 1) : new Date(hoje.getFullYear(), hoje.getMonth() - 2, 1);
 const ref = (d) => `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 const refsVistas = new Set();
-console.log(`Estornos de todos os meses disponíveis (até ${ref(limite)}) em ${codigos.length} códigos`);
+console.log(`Estornos ${completo ? "de todos os meses disponíveis" : "dos últimos 3 meses"} (até ${ref(limite)}) em ${codigos.length} códigos`);
 
 const resultado = { coletadoEm: new Date().toISOString(), refs: [], pracas: [], estornos: [] };
 for (const c of codigos) {
@@ -126,7 +128,7 @@ for (const c of codigos) {
         const r = ref(d);
         const lotes = await s.lotes(r);
         vazios = lotes.length ? 0 : vazios + 1;
-        if (lotes.length) refsVistas.add(r);
+        refsVistas.add(r);
         for (const l of lotes) {
           if (!l.estorno) continue;
           lotesComEstorno++;
