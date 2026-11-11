@@ -33,7 +33,7 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
         </nav>
         <div className="usuario">
           <span className="quem">
-            <b>{sessao.nome || sessao.login}</b> · {sessao.perfil === "master" ? "Master" : "Supervisor"}
+            <b>{sessao.nome || sessao.login}</b> · {sessao.perfil === "master" ? "Master" : sessao.perfil === "gerente" ? "Gerente" : "Supervisor"}
           </span>
           <Link href="/senha" className="small" title="Trocar minha senha">Trocar senha</Link>
           <form action={sair}>
