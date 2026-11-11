@@ -26,16 +26,28 @@ const BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 export async function batchGet(sheetId: string, ranges: string[], majorDimension: "ROWS" | "COLUMNS" = "ROWS"): Promise<string[][][]> {
   const qs = new URLSearchParams({ valueRenderOption: "FORMATTED_VALUE", majorDimension });
   ranges.forEach((r) => qs.append("ranges", r));
-  // se o Google pedir para esperar (limite por minuto), tenta de novo algumas vezes
-  let res: Response | null = null;
-  for (const espera of [0, 2000, 6000]) {
+  // tenta de novo se o Google pedir para esperar (limite por minuto), der erro 5xx
+  // ou a conexão cair no meio ("fetch failed" / "other side closed")
+  let json: { valueRanges?: { values?: string[][] }[] } | null = null;
+  let ultimoErro: unknown = null;
+  for (const espera of [0, 1500, 4000, 8000]) {
     if (espera) await new Promise((r) => setTimeout(r, espera));
-    res = await fetch(`${BASE}/${sheetId}/values:batchGet?${qs}`, { headers: await authHeader(), cache: "no-store" });
-    if (res.status !== 429 && res.status < 500) break;
+    try {
+      const res = await fetch(`${BASE}/${sheetId}/values:batchGet?${qs}`, { headers: await authHeader(), cache: "no-store" });
+      if (res.status === 429 || res.status >= 500) {
+        ultimoErro = new Error(`Google Sheets ${res.status}: ${await res.text().catch(() => "")}`);
+        continue;
+      }
+      if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+      json = await res.json();
+      break;
+    } catch (e) {
+      if (String(e).includes("Google Sheets 4")) throw e; // erro de permissão/aba: não adianta repetir
+      ultimoErro = e;
+    }
   }
-  if (!res!.ok) throw new Error(`Google Sheets ${res!.status}: ${await res!.text()}`);
-  const json = await res!.json();
-  return (json.valueRanges || []).map((v: { values?: string[][] }) => v.values || []);
+  if (!json) throw ultimoErro instanceof Error ? ultimoErro : new Error(String(ultimoErro));
+  return (json.valueRanges || []).map((v) => v.values || []);
 }
 
 export async function updateRange(sheetId: string, range: string, values: string[][]) {
