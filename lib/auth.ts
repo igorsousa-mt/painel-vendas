@@ -73,18 +73,25 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
   return lista;
 }
 
-async function acharUsuario(login: string): Promise<Usuario | null> {
+// cada servidor guarda a lista de usuários por 5 min; quando algo não bate (usuário novo,
+// senha recém-trocada), relê a planilha na hora — no máximo uma vez a cada 10 s
+let ultimaReleitura = 0;
+async function acharUsuario(login: string, forcar = false): Promise<Usuario | null> {
   const l = login.trim().toLowerCase();
   const fixo = masterFixo();
   if (fixo && fixo.login === l) return fixo;
-  const lista = await listarUsuarios();
+  const podeForcar = forcar && Date.now() - ultimaReleitura > 10_000;
+  if (podeForcar) ultimaReleitura = Date.now();
+  const lista = await listarUsuarios(podeForcar);
   return lista.find((u) => u.login === l) || null;
 }
 
 export async function verificarLogin(login: string, senha: string): Promise<Usuario | null> {
-  const u = await acharUsuario(login);
-  if (!u || !u.ativo || !u.senhaHash) return null;
-  return (await bcrypt.compare(senha, u.senhaHash)) ? u : null;
+  const confere = async (u: Usuario | null) => !!u && u.ativo && !!u.senhaHash && (await bcrypt.compare(senha, u.senhaHash));
+  let u = await acharUsuario(login);
+  if (await confere(u)) return u;
+  u = await acharUsuario(login, true); // a senha pode ter sido trocada em outro servidor
+  return (await confere(u)) ? u : null;
 }
 
 export async function salvarUsuario(dados: {
@@ -128,20 +135,23 @@ export async function salvarUsuario(dados: {
 
 /** A própria pessoa troca a senha (pede a senha atual). */
 export async function trocarMinhaSenha(login: string, atual: string, nova: string): Promise<string | null> {
-  const u = await acharUsuario(login);
+  let u = await acharUsuario(login);
+  if (u && u.linha && !(await bcrypt.compare(atual, u.senhaHash))) u = await acharUsuario(login, true); // lista deste servidor pode estar velha
   if (!u || !u.linha) return "Este login não pode trocar a senha por aqui.";
   if (!(await bcrypt.compare(atual, u.senhaHash))) return "A senha atual está incorreta.";
   if (nova.length < 6) return "A nova senha precisa ter pelo menos 6 caracteres.";
   if (nova === atual) return "A nova senha precisa ser diferente da atual.";
   if (/^(123456|1234567|12345678|654321|000000|111111)$/.test(nova)) return "Escolha uma senha menos óbvia.";
   await salvarUsuario({ login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, senha: nova, ativo: u.ativo, trocarSenha: false });
+  // a sessão passa a dizer "já trocou": outro servidor com a lista antiga não manda de volta para a troca de senha
+  await criarSessao({ ...u, trocarSenha: false }, true);
   return null;
 }
 
 // ---------- sessão ----------
 
-export async function criarSessao(u: Usuario) {
-  const s = { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo };
+export async function criarSessao(u: Usuario, senhaTrocada = false) {
+  const s = { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, ...(senhaTrocada ? { senhaOk: true } : {}) };
   const token = await new SignJWT(s as unknown as Record<string, unknown>)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -166,9 +176,11 @@ export async function getSessao(): Promise<Sessao | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, segredo());
-    const u = await acharUsuario(String(payload.login));
+    const login = String(payload.login);
+    const u = (await acharUsuario(login)) || (await acharUsuario(login, true)); // usuário recém-criado
     if (!u || !u.ativo) return null;
-    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha: u.trocarSenha };
+    const trocarSenha = u.trocarSenha && !payload.senhaOk;
+    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha };
   } catch {
     return null;
   }
