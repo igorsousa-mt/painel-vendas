@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LOGO } from "@/components/logos";
-import { getSessao, trocarMinhaSenha } from "@/lib/auth";
+import { encerrarSessao, getSessao, trocarMinhaSenha } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+async function sair() {
+  "use server";
+  await encerrarSessao();
+  redirect("/login");
+}
 
 async function trocar(formData: FormData) {
   "use server";
@@ -13,7 +19,8 @@ async function trocar(formData: FormData) {
   const nova = String(formData.get("nova") || "");
   const conf = String(formData.get("conf") || "");
   if (nova !== conf) redirect(`/senha?erro=${encodeURIComponent("A confirmação não confere com a nova senha.")}`);
-  const erro = await trocarMinhaSenha(s.login, atual, nova);
+  let erro = await trocarMinhaSenha(s.login, atual, nova);
+  if (erro === "A senha atual está incorreta." && s.trocarSenha) erro = "A senha provisória está incorreta. Digite a mesma senha que você usou para entrar.";
   if (erro) redirect(`/senha?erro=${encodeURIComponent(erro)}`);
   redirect("/?senha=ok");
 }
@@ -38,7 +45,8 @@ export default async function SenhaPage({ searchParams }: { searchParams: Promis
         <form action={trocar} className="form">
           <div className="campo">
             <label htmlFor="atual">{primeiro ? "Senha provisória" : "Senha atual"}</label>
-            <input id="atual" name="atual" type="password" autoComplete="current-password" required />
+            {/* no 1º acesso o navegador tende a preencher outra senha salva aqui: não deixa autocompletar */}
+            <input id="atual" name="atual" type="password" autoComplete={primeiro ? "one-time-code" : "current-password"} required />
           </div>
           <div className="campo">
             <label htmlFor="nova">Nova senha (mínimo 6 caracteres)</label>
@@ -50,11 +58,12 @@ export default async function SenhaPage({ searchParams }: { searchParams: Promis
           </div>
           <button className="btn" type="submit">Salvar senha</button>
         </form>
-        {!primeiro && (
-          <p className="small" style={{ marginTop: 16, textAlign: "center" }}>
-            <Link href="/">Voltar ao painel</Link>
-          </p>
-        )}
+        <div className="small" style={{ marginTop: 16, display: "flex", justifyContent: "center", gap: 16, alignItems: "center" }}>
+          {!primeiro && <Link href="/">Voltar ao painel</Link>}
+          <form action={sair}>
+            <button type="submit" className="link-sair">Sair / entrar com outro usuário</button>
+          </form>
+        </div>
       </div>
     </div>
   );
