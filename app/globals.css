@@ -254,3 +254,6 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-2); }
   .st-card .n { font-size: 16px; }
   .st-card .v { display: none; }
 }
+
+/* botão "Sair" com cara de link (tela de senha) */
+.link-sair { background: none; border: 0; padding: 0; color: var(--sky, #18b4ec); cursor: pointer; font: inherit; text-decoration: underline; }
