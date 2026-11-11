@@ -9,6 +9,8 @@
     "hash-senha": "node scripts/hash-senha.mjs"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^3.11.1",
     "bcryptjs": "^3.0.3",
     "google-auth-library": "^11.3.3",
     "jose": "^6.2.15",
