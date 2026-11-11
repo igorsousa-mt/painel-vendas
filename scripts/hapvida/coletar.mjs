@@ -5,7 +5,7 @@
 // Variáveis (segredos do GitHub):
 //   HAPVIDA_PRACAS  -> uma praça por linha:  codigo;senha_portal[;senha_relatorios]   (ex.: 0241;minhasenha)
 //   PAINEL_TOKEN    -> mesmo valor da variável HAPVIDA_TOKEN na Vercel
-//   PAINEL_URL      -> opcional (padrão https://painel-vendas-silk.vercel.app)
+//   PAINEL_URL      -> opcional (padrão https://amels.app)
 import * as XLSX from "xlsx";
 
 const NOMES = {
@@ -193,7 +193,7 @@ await Promise.all(
   }),
 );
 
-const url = (process.env.PAINEL_URL || "https://painel-vendas-silk.vercel.app") + "/api/hapvida/orcamentos";
+const url = (process.env.PAINEL_URL || "https://amels.app") + "/api/hapvida/orcamentos";
 const res = await fetch(url, {
   method: "POST",
   headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
