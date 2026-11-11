@@ -7,7 +7,7 @@ import { config, isDemo } from "./config";
 import { batchGet, updateRange, appendRows } from "./sheets";
 import { norm } from "./data";
 
-export type Perfil = "master" | "supervisor";
+export type Perfil = "master" | "gerente" | "supervisor"; // gerente: vê as equipes dos supervisores dele
 export type Usuario = {
   login: string;
   nome: string;
@@ -60,7 +60,7 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
       .map((r, i) => ({
         login: String(r[0] || "").trim().toLowerCase(),
         nome: String(r[1] || "").trim(),
-        perfil: (norm(r[2]) === "MASTER" ? "master" : "supervisor") as Perfil,
+        perfil: (norm(r[2]) === "MASTER" ? "master" : norm(r[2]) === "GERENTE" ? "gerente" : "supervisor") as Perfil,
         supervisores: String(r[3] || "").split(/[;,]/).map(norm).filter(Boolean),
         senhaHash: String(r[4] || "").trim(),
         ativo: norm(r[5] || "SIM") !== "NAO",
@@ -112,7 +112,7 @@ export async function salvarUsuario(dados: {
   const linha = [
     dados.login,
     dados.nome,
-    dados.perfil === "master" ? "MASTER" : "SUPERVISOR",
+    dados.perfil === "master" ? "MASTER" : dados.perfil === "gerente" ? "GERENTE" : "SUPERVISOR",
     dados.supervisores.join(", "),
     senhaHash,
     dados.ativo ? "SIM" : "NAO",
