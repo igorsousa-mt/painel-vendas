@@ -1,6 +1,7 @@
 import { config, isDemo } from "./config";
 import { batchGet } from "./sheets";
 import { getEstornos, type EstornoHap } from "./hapvidaEst";
+import { lerSnapshot, salvarSnapshot, emSegundoPlano } from "./snapshot";
 import { gerarDemo } from "./demo";
 import livro from "../data/livro.json";
 
@@ -546,7 +547,26 @@ async function carregar(): Promise<Cache> {
   return { lancamentos, pimInfo, atualizadoEm: new Date(), erros };
 }
 
+// ---- fotografia no Vercel Blob (servidor novo abre rápido, sem ler todas as planilhas) ----
+type SnapDados = { lancamentos: Lancamento[]; pimInfo: Lancamento[]; atualizadoEm: string };
+let iniciando: Promise<void> | null = null;
+async function iniciarDoSnapshot() {
+  if (cache || isDemo) return;
+  if (!iniciando)
+    iniciando = (async () => {
+      const s = await lerSnapshot<SnapDados>("dados");
+      if (s?.lancamentos?.length && !cache) cache = { lancamentos: s.lancamentos, pimInfo: s.pimInfo || [], atualizadoEm: new Date(s.atualizadoEm), erros: [] };
+    })().finally(() => (iniciando = null));
+  await iniciando;
+}
+/** Grava a fotografia dos dados atuais (usada pela atualização automática). */
+export async function salvarSnapshotDados() {
+  if (cache && !cache.erros.length && cache.lancamentos.length)
+    await salvarSnapshot("dados", { lancamentos: cache.lancamentos, pimInfo: cache.pimInfo, atualizadoEm: cache.atualizadoEm.toISOString() } satisfies SnapDados);
+}
+
 export async function getDados(forcar = false): Promise<Cache> {
+  if (!cache && !forcar) await iniciarDoSnapshot();
   const validade = config.cacheMinutos * 60_000;
   const valeAte = cache ? (cache.tentarDepois ?? cache.atualizadoEm.getTime() + validade) : 0;
   if (cache && Date.now() < valeAte && !forcar) return cache;
@@ -558,7 +578,9 @@ export async function getDados(forcar = false): Promise<Cache> {
           if (cache && cache.lancamentos.length) return (cache = { ...cache, tentarDepois: Date.now() + 30_000 });
           c.tentarDepois = Date.now() + 30_000;
         }
-        return (cache = c);
+        cache = c;
+        if (!c.erros.length && !forcar) emSegundoPlano(salvarSnapshotDados()); // a automática grava ela mesma
+        return c;
       })
       .finally(() => (carregando = null));
   }
