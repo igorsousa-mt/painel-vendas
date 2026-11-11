@@ -1,6 +1,7 @@
 // Produção (mesma base do Power BI "MODULO COMERCIAL"): planilha "BASES IND, PIM E CONFIRMAÇÃO",
 // abas INDIVIDUAL, EMPRESA (PIM) e PME + TABELA VENDEDORES (supervisor, praça, classificação).
 import { config, isDemo } from "./config";
+import { lerSnapshot, salvarSnapshot, emSegundoPlano } from "./snapshot";
 import { batchGet } from "./sheets";
 import { norm, parseNum, parseData, apelidar } from "./data";
 
@@ -87,7 +88,25 @@ async function carregar(): Promise<Cache> {
   return { linhas, vend, em: new Date(), erros };
 }
 
+// ---- fotografia no Vercel Blob (servidor novo abre rápido) ----
+type SnapProd = { linhas: LinhaProd[]; vend: [string, InfoVendedor][]; em: string };
+let iniciando: Promise<void> | null = null;
+async function iniciarDoSnapshot() {
+  if (cache || isDemo) return;
+  if (!iniciando)
+    iniciando = (async () => {
+      const s = await lerSnapshot<SnapProd>("producao");
+      if (s?.linhas?.length && !cache) cache = { linhas: s.linhas, vend: new Map(s.vend), em: new Date(s.em), erros: [] };
+    })().finally(() => (iniciando = null));
+  await iniciando;
+}
+export async function salvarSnapshotProducao() {
+  if (cache && !cache.erros.length && cache.linhas.length)
+    await salvarSnapshot("producao", { linhas: cache.linhas, vend: [...cache.vend], em: cache.em.toISOString() } satisfies SnapProd);
+}
+
 export async function getProducao(forcar = false): Promise<Cache> {
+  if (!cache && !forcar) await iniciarDoSnapshot();
   const valeAte = cache ? (cache.tentarDepois ?? cache.em.getTime() + config.cacheMinutos * 60_000) : 0;
   if (cache && Date.now() < valeAte && !forcar) return cache;
   if (!carregando)
@@ -98,7 +117,9 @@ export async function getProducao(forcar = false): Promise<Cache> {
           if (cache && cache.linhas.length) return (cache = { ...cache, tentarDepois: Date.now() + 30_000 });
           c.tentarDepois = Date.now() + 30_000;
         }
-        return (cache = c);
+        cache = c;
+        if (!c.erros.length && !forcar) emSegundoPlano(salvarSnapshotProducao());
+        return c;
       })
       .finally(() => (carregando = null));
   if (cache && !forcar) return cache;
