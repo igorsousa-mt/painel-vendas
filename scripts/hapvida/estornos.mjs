@@ -160,7 +160,7 @@ for (const c of codigos) {
 resultado.refs = [...refsVistas].sort((a, b) => a.slice(3) + a.slice(0, 2) < b.slice(3) + b.slice(0, 2) ? -1 : 1);
 console.log(`Meses com lotes: ${resultado.refs[0] || "-"} a ${resultado.refs.at(-1) || "-"} · total ${resultado.estornos.length} estornos`);
 
-const url = (process.env.PAINEL_URL || "https://painel-vendas-silk.vercel.app") + "/api/hapvida/estornos";
+const url = (process.env.PAINEL_URL || "https://amels.app") + "/api/hapvida/estornos";
 // manda em partes (o painel aceita no máximo ~4 MB por envio)
 const TAM = 2500;
 const partes = Math.max(1, Math.ceil(resultado.estornos.length / TAM));
