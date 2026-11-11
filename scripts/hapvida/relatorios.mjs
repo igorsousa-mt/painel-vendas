@@ -150,7 +150,7 @@ await Promise.all(
   }),
 );
 
-const url = (process.env.PAINEL_URL || "https://painel-vendas-silk.vercel.app") + "/api/hapvida/relatorios";
+const url = (process.env.PAINEL_URL || "https://amels.app") + "/api/hapvida/relatorios";
 const res = await fetch(url, {
   method: "POST",
   headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
