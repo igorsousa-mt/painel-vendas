@@ -1,3 +1,8 @@
 {
-  "regions": ["gru1"]
+  "regions": ["gru1"],
+  "crons": [
+    { "path": "/api/aquecer", "schedule": "*/5 9-23 * * *" },
+    { "path": "/api/aquecer", "schedule": "*/5 0-1 * * *" },
+    { "path": "/api/aquecer", "schedule": "0 2-8 * * *" }
+  ]
 }
