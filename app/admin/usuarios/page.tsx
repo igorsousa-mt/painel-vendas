@@ -14,7 +14,8 @@ async function salvar(formData: FormData) {
   await exigirMaster();
   const login = String(formData.get("login") || "").trim().toLowerCase();
   const nome = String(formData.get("nome") || "").trim();
-  const perfil = (formData.get("perfil") === "master" ? "master" : "supervisor") as Perfil;
+  const p = formData.get("perfil");
+  const perfil = (p === "master" ? "master" : p === "gerente" ? "gerente" : "supervisor") as Perfil;
   const supervisores = formData.getAll("supervisores").map((s) => norm(String(s))).filter(Boolean);
   const extras = String(formData.get("extras") || "").split(/[;,]/).map(norm).filter(Boolean);
   const senha = String(formData.get("senha") || "");
@@ -85,7 +86,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                     <tr key={u.login}>
                       <td className="lead nome">{u.login}</td>
                       <td data-r="Nome">{u.nome}</td>
-                      <td data-r="Perfil">{u.perfil === "master" ? "Master" : "Supervisor"}</td>
+                      <td data-r="Perfil">{u.perfil === "master" ? "Master" : u.perfil === "gerente" ? "Gerente" : "Supervisor"}</td>
                       <td data-r="Supervisores" className="small">{u.perfil === "master" ? "Todos" : [...new Set(u.supervisores.map(apelidar))].map(titulo).join(", ") || "—"}</td>
                       <td>{u.ativo ? <span className="selo c-verde">Ativo</span> : <span className="selo c-cinza">Inativo</span>}</td>
                       <td><Link href={`/admin/usuarios?editar=${encodeURIComponent(u.login)}`}>Editar</Link></td>
@@ -123,6 +124,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                 <label>Perfil</label>
                 <select name="perfil" defaultValue={editando?.perfil || "supervisor"}>
                   <option value="supervisor">Supervisor (vê só a equipe)</option>
+                  <option value="gerente">Gerente (vê as equipes dos seus supervisores)</option>
                   <option value="master">Master (vê tudo)</option>
                 </select>
               </div>
