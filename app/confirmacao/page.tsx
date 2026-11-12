@@ -23,6 +23,17 @@ function Selo({ s }: { s: StatusConf }) {
   );
 }
 
+function Parcelas({ c }: { c: Confirmacao }) {
+  const t = { paga: "paga", pendente: "pendente", nao_prevista: "ainda não prevista" };
+  return (
+    <span className="parc" title={c.parcelas.map((p, i) => i + 1 + "ª " + t[p]).join(" · ")}>
+      {c.parcelas.map((p, i) => (
+        <i key={i} className={p}>{i + 1}</i>
+      ))}
+    </span>
+  );
+}
+
 export default async function Confirmacoes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sessao = await exigirSessao();
   const sp = await searchParams;
@@ -212,8 +223,8 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
         )}
 
         <div className="secao-titulo">
-          <h2>Parcelas{f.vendedor ? ` · ${titulo(f.vendedor)}` : ""}</h2>
-          <span className="muted small">{int(lista.length)} encontradas</span>
+          <h2>Lançamentos{f.vendedor ? ` · ${titulo(f.vendedor)}` : ""}</h2>
+          <span className="muted small">{int(lista.length)} encontrados</span>
         </div>
         <div className="card">
           {itens.length === 0 ? (
@@ -223,34 +234,45 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
               <table className="cartoes">
                 <thead>
                   <tr>
-                    <th>Pagamento</th>
+                    <th>Data</th>
                     <th>Cliente / contrato</th>
                     <th>Vendedor</th>
-                    <th>Parcela</th>
+                    <th>Origem</th>
                     <th className="r">Comissão</th>
                     <th>Status</th>
-                    <th>Parcela do cliente</th>
+                    <th>Parcelas</th>
+                    <th>Pagamento</th>
                   </tr>
                 </thead>
                 <tbody>
                   {itens.map((c) => (
                     <tr key={c.id}>
-                      <td className="num" data-r="Pagamento">
-                        {c.dataPgto ? (c.status === "pago" ? dataBR(c.dataPgto) : <span className="previsto">previsto {dataBR(c.dataPgto)}</span>) : "—"}
-                      </td>
+                      <td className="num" data-r="Data">{dataBR(c.dataVenda)}</td>
                       <td className="lead">
                         <div className="nome">{titulo(c.cliente || "—")}</div>
-                        <div className="muted small">{c.contrato} · venda {dataBR(c.dataVenda)}</div>
+                        <div className="muted small">{c.contrato}</div>
                       </td>
                       <td data-r="Vendedor">
                         {titulo(c.vendedor)}
                         {mostrarSup && <div className="muted small so-pc">{titulo(c.supervisor)}</div>}
                       </td>
-                      <td data-r="Parcela"><span className="tag">{c.parcela}ª</span></td>
-                      <td className="r num" data-r="Comissão">{brl(c.valor)}</td>
+                      <td data-r="Origem"><span className="tag">{c.parcela}ª parcela</span></td>
+                      <td className="r num" data-r="Comissão">
+                        {brl(c.valor)}
+                        {c.pct && <div className="muted small">{c.pct}</div>}
+                      </td>
                       <td data-r="Status"><Selo s={c.status} /></td>
-                      <td data-r="Parcela do cliente" className="small">
-                        {c.periodo ? titulo(c.periodo) : <span className="muted">prevista {mesBR(c.mesCliente)}</span>}
+                      <td data-r="Parcelas"><Parcelas c={c} /></td>
+                      <td className="num" data-r="Pagamento">
+                        {c.status === "pago" && c.dataPgto ? (
+                          dataBR(c.dataPgto)
+                        ) : c.dataPgto ? (
+                          <span className="previsto" title="Pagamento programado">previsto {dataBR(c.dataPgto)}</span>
+                        ) : (
+                          <span className="muted small" title="Mês em que a parcela do cliente deveria entrar">
+                            {c.status === "nao_entrou" ? "não entrou" : "aguarda cliente"} · {mesBR(c.mesCliente)}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
