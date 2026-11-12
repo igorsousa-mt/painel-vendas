@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { exigirMaster, listarUsuarios, salvarUsuario, type Perfil } from "@/lib/auth";
+import { exigirMaster, listarUsuarios, salvarUsuario, nomePerfil, type Perfil } from "@/lib/auth";
 import { getDados, norm, apelidar } from "@/lib/data";
 import { getProducao } from "@/lib/producao";
 import { config, isDemo } from "@/lib/config";
@@ -15,7 +15,7 @@ async function salvar(formData: FormData) {
   const login = String(formData.get("login") || "").trim().toLowerCase();
   const nome = String(formData.get("nome") || "").trim();
   const p = formData.get("perfil");
-  const perfil = (p === "master" ? "master" : p === "gerente" ? "gerente" : "supervisor") as Perfil;
+  const perfil = (p === "master" ? "master" : p === "gerente" ? "gerente" : p === "cobranca" ? "cobranca" : "supervisor") as Perfil;
   const supervisores = formData.getAll("supervisores").map((s) => norm(String(s))).filter(Boolean);
   const extras = String(formData.get("extras") || "").split(/[;,]/).map(norm).filter(Boolean);
   const senha = String(formData.get("senha") || "");
@@ -86,8 +86,8 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                     <tr key={u.login}>
                       <td className="lead nome">{u.login}</td>
                       <td data-r="Nome">{u.nome}</td>
-                      <td data-r="Perfil">{u.perfil === "master" ? "Master" : u.perfil === "gerente" ? "Gerente" : "Supervisor"}</td>
-                      <td data-r="Supervisores" className="small">{u.perfil === "master" ? "Todos" : [...new Set(u.supervisores.map(apelidar))].map(titulo).join(", ") || "—"}</td>
+                      <td data-r="Perfil">{nomePerfil(u.perfil)}</td>
+                      <td data-r="Supervisores" className="small">{u.perfil === "master" || u.perfil === "cobranca" ? "Todos" : [...new Set(u.supervisores.map(apelidar))].map(titulo).join(", ") || "—"}</td>
                       <td>{u.ativo ? <span className="selo c-verde">Ativo</span> : <span className="selo c-cinza">Inativo</span>}</td>
                       <td><Link href={`/admin/usuarios?editar=${encodeURIComponent(u.login)}`}>Editar</Link></td>
                     </tr>
@@ -125,6 +125,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                 <select name="perfil" defaultValue={editando?.perfil || "supervisor"}>
                   <option value="supervisor">Supervisor (vê só a equipe)</option>
                   <option value="gerente">Gerente (vê as equipes dos seus supervisores)</option>
+                  <option value="cobranca">Gerente de cobrança (todas as equipes; só Confirmação, Inadimplência, Em andamento e Controle de Relatórios)</option>
                   <option value="master">Master (vê tudo)</option>
                 </select>
               </div>
