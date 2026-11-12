@@ -473,24 +473,24 @@ async function donosExtra(p150: string[][], lancamentos: Lancamento[]): Promise<
   const usuarios = new Map(Object.entries(livro.usuarios as Record<string, string>));
   const empresasVend = new Map(Object.entries(livro.empresasVend as Record<string, string>));
   if (config.livroSheetId) {
+    // planilha "PIM ESPELHO LIVRO 2023/2024/2025" (sempre atualizada): Página1 = 2023/24, Página2 = 2025 em diante,
+    // colunas A = código da empresa (5 dígitos), O = cód. digitado (vendedor), P = vendedor, Q = salão; DADOS = vendedores
     try {
-      const [geral, bitix, espelho] = await batchGet(config.livroSheetId, ["'DADOS GERAL'!A2:C", "'BASE BITIX FORTALEZA'!V2:Z", "'ESPELHO PLANILHAS PIM'!S2:W"]);
-      for (const r of geral) {
+      const [p1, p2, dadosVend] = await batchGet(config.livroSheetId, ["'Página1'!A2:Q", "'Página2'!A2:Q", "'DADOS'!A2:C"]);
+      for (const r of dadosVend) {
         const cv = String(r[1] || "").trim();
-        if (cv && !porCodVend.has(cv)) porCodVend.set(cv, { vendedor: String(r[0] || "").trim(), codVendedor: cv, supervisor: String(r[2] || "").trim() });
+        if (/^\d+$/.test(cv) && !porCodVend.has(cv)) porCodVend.set(cv, { vendedor: String(r[0] || "").trim(), codVendedor: cv, supervisor: String(r[2] || "").trim() });
       }
-      // V cód. digitado, W vendedor, X salão (supervisor), Y filial, Z código da empresa
-      for (const r of bitix) {
-        const cod = String(r[4] || "").trim().toUpperCase().slice(0, 5);
-        if (cod.length === 5 && r[1]) empresas.set(cod, { vendedor: String(r[1]).trim(), codVendedor: String(r[0] || "").trim(), supervisor: String(r[2] || "").trim() });
-      }
-      // S cód. digitado, T vendedor, U salão, V filial, W código da empresa
-      for (const r of espelho) {
-        const cod = String(r[4] || "").trim().toUpperCase().slice(0, 5);
-        if (cod.length === 5 && r[1]) empresas.set(cod, { vendedor: String(r[1]).trim(), codVendedor: String(r[0] || "").trim(), supervisor: String(r[2] || "").trim() });
+      for (const r of [...p1, ...p2]) {
+        const cod = String(r[0] || "").trim().toUpperCase();
+        const vendedor = String(r[15] || "").trim();
+        if (cod.length !== 5 || cod === "COD" || !vendedor) continue;
+        const cv = String(r[14] || "").trim();
+        // supervisor atual do vendedor; se não achar, o salão anotado no livro
+        empresas.set(cod, { vendedor, codVendedor: cv, supervisor: porCodVend.get(cv)?.supervisor || String(r[16] || "").trim() });
       }
     } catch (e) {
-      console.error("LIVRO 2025 não pôde ser lido (compartilhe com a conta do painel):", e);
+      console.error("PIM ESPELHO LIVRO não pôde ser lido (compartilhe com a conta do painel):", e);
     }
   }
   return { contratoVend, porCodVend, empresas, usuarios, empresasVend };
