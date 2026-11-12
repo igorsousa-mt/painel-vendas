@@ -118,7 +118,9 @@ async function coletarPraca(codigo, senha, inicio, fim) {
     orc: col("ORÇAMENTOS"), sms: col("SENHA"), cod: col("COD VEND"), vend: col("VENDEDOR"), cpf: col("CPF"), benef: col("BENEFICI"),
     tit: col("TITULAR"), st: col("STATUS"), envio: col("DATA ENVIO"), plano: col("PLANO"), valor: col("VALOR"),
     origem: col("ORIGEM"), dep: col("DEPENDENTES"), vidas: col("QUANT"),
+    fone: cab.findIndex((c) => /TELEFONE|CELULAR|FONE|CONTATO/.test(c)),
   };
+  if (ix.fone < 0) console.log(`  (${codigo}: coluna de telefone não encontrada; colunas: ${cab.filter(Boolean).join(" | ")})`);
   const linhas = [];
   for (const r of rows.slice(iCab + 1)) {
     // orçamento ainda em digitação não tem número: usa a senha SMS para identificar
@@ -131,6 +133,8 @@ async function coletarPraca(codigo, senha, inicio, fim) {
     linhas.push([
       codigo, NOMES[codigo] || codigo, orc, g("cod"), g("vend"), g("cpf"), g("benef"), g("tit"),
       (m?.[1] || stData).trim(), m?.[2] || "", g("envio"), g("plano"), g("valor"), g("origem"), g("dep"), g("vidas"),
+      "", // supervisor (o painel preenche)
+      g("fone"),
     ]);
   }
   if (linhas.length < total) console.log(`  (${codigo}: ${total - linhas.length} linha(s) sem número de orçamento nem senha SMS)`);
