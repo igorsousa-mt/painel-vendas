@@ -35,14 +35,21 @@ export function visiveis(todos: Lancamento[], s: Sessao) {
   return todos.filter((l) => meus.has(l.supervisor) && l.fonte !== "vit_pim" && l.fonte !== "vit_ind");
 }
 
-function mesesAtras(n: number) {
+/** Mesma regra para as outras telas (confirmação, inadimplência): só os supervisores do usuário. */
+export function daEquipe<T extends { supervisor: string }>(todos: T[], s: Sessao): T[] {
+  if (s.perfil === "master") return todos;
+  const meus = new Set(s.supervisores.map(apelidar));
+  return todos.filter((l) => meus.has(l.supervisor));
+}
+
+export function mesesAtras(n: number) {
   const d = new Date();
   d.setDate(1);
   d.setMonth(d.getMonth() - (n - 1));
   return d.toISOString().slice(0, 7);
 }
 
-export function filtrarPeriodo(lista: Lancamento[], periodo: string) {
+export function filtrarPeriodo<T extends { mes: string }>(lista: T[], periodo: string): T[] {
   if (periodo === "todos") return lista;
   if (periodo === "3m" || periodo === "6m" || periodo === "12m") {
     const ini = mesesAtras(Number(periodo.replace("m", "")));
