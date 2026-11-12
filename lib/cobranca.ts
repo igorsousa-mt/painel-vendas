@@ -1,0 +1,364 @@
+// Pagamentos de confirmação (2ª e 3ª parcela do vendedor, aba Pgtos 150%) e inadimplência
+// (Individual NE pela Pgtos 150%; PIM e Perícia SP pela planilha NDI SP).
+import type { Lancamento } from "./data";
+
+// ======================= Pgtos 150% =======================
+
+/** Uma linha da Pgtos 150% (um contrato do Individual NE), já compactada. */
+export type Contrato150 = {
+  contrato: string;
+  cliente: string;
+  vendedor: string;
+  codVendedor: string;
+  supervisor: string;
+  filial: string;
+  valorContrato: number; // mensalidade
+  pct: string; // "50%" (recebe 50% na 1ª, 2ª e 3ª) ou "100%" (recebe tudo na 1ª)
+  dataVenda: string; // yyyy-mm-dd
+  dt1: string; // pagamento da 1ª ao vendedor
+  // parcelas do cliente que entraram (2ª, 3ª e 4ª) e o período em que entraram
+  e2: boolean; e3: boolean; e4: boolean;
+  per2: string; per3: string; per4: string;
+  // comissão do vendedor na 2ª e 3ª (só quem é 50%) e quando foi/será paga
+  v2: number; v3: number;
+  d2: string; d3: string;
+  s2: boolean; s3: boolean; // Status 2ª / 3ª = Realizada
+};
+
+type G = (nome: string) => string;
+export function montarContrato150(g: G, parseNum: (s: string) => number, parseData: (s: string) => string, norm: (s: string) => string): Contrato150 | null {
+  const contrato = g("Contrato");
+  if (!contrato) return null;
+  const dataVenda = parseData(g("Data Venda")) || parseData(g("DT. PGTO 1ª"));
+  return {
+    contrato,
+    cliente: g("Cliente"),
+    vendedor: g("Vendedor"),
+    codVendedor: g("Cod. Vendedor"),
+    supervisor: norm(g("Supervisor")),
+    filial: g("Filial"),
+    valorContrato: parseNum(g("Valor Contrato")),
+    pct: g("%"),
+    dataVenda,
+    dt1: parseData(g("DT. PGTO 1ª")),
+    e2: !!g("2ª PARCELA"), e3: !!g("3ª PARCELA"), e4: !!g("4ª PARCELA"),
+    per2: g("PERIODO 2"), per3: g("PERIODO 3"), per4: g("PERIODO 4"),
+    v2: Math.abs(parseNum(g("VALOR 2"))), v3: Math.abs(parseNum(g("VALOR 3"))),
+    d2: parseData(g("DT. PGTO 2ª")), d3: parseData(g("DT. PGTO 3ª")),
+    s2: norm(g("Status 2ª")) === "REALIZADA", s3: norm(g("Status 3ª")) === "REALIZADA",
+  };
+}
+
+// ======================= datas =======================
+
+export const hoje = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+/** soma meses a um "yyyy-mm" */
+export function somaMes(ym: string, n: number) {
+  const [y, m] = ym.split("-").map(Number);
+  const t = y * 12 + (m - 1) + n;
+  return Math.floor(t / 12) + "-" + String((t % 12) + 1).padStart(2, "0");
+}
+export function difMes(de: string, ate: string) {
+  const [a, b] = de.split("-").map(Number);
+  const [c, d] = ate.split("-").map(Number);
+  return (c * 12 + d) - (a * 12 + b);
+}
+/** mês de referência: o último mês fechado (o mês corrente ainda está sendo lançado) */
+export const mesReferencia = () => somaMes(hoje().slice(0, 7), -1);
+
+const MESES: Record<string, string> = { JAN: "01", FEV: "02", MAR: "03", ABR: "04", MAI: "05", JUN: "06", JUL: "07", AGO: "08", SET: "09", OUT: "10", NOV: "11", DEZ: "12" };
+/** "01 A 15 DE AGO 2026" → "2026-08" */
+export function mesDoPeriodo(p: string) {
+  const m = String(p || "").toUpperCase().match(/(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\w*\s*(?:DE\s*)?(\d{4})/);
+  return m ? m[2] + "-" + MESES[m[1]] : "";
+}
+
+// ======================= pagamentos de confirmação =======================
+
+export type StatusConf = "pago" | "programado" | "a_programar" | "aguardando" | "nao_entrou";
+export const STATUS_CONF: Record<StatusConf, { label: string; cor: string; ajuda: string }> = {
+  pago: { label: "Pago", cor: "verde", ajuda: "Comissão da parcela paga ao vendedor (Status = Realizada)" },
+  programado: { label: "Programado", cor: "azul", ajuda: "A parcela do cliente entrou e o pagamento ao vendedor já tem data" },
+  a_programar: { label: "A programar", cor: "amarelo", ajuda: "A parcela do cliente entrou, mas o pagamento ainda não tem data" },
+  aguardando: { label: "Aguardando cliente", cor: "cinza", ajuda: "A parcela do cliente ainda não entrou, mas está no prazo" },
+  nao_entrou: { label: "Não entrou", cor: "vermelho", ajuda: "A parcela do cliente deveria ter entrado há mais de um mês e não entrou (inadimplente)" },
+};
+
+export type Confirmacao = {
+  id: string;
+  contrato: string;
+  cliente: string;
+  vendedor: string;
+  supervisor: string;
+  filial: string;
+  parcela: 2 | 3;
+  valor: number;
+  dataVenda: string;
+  periodo: string; // quando a parcela do cliente entrou (texto da planilha)
+  mesCliente: string; // mês em que a parcela do cliente entrou / deveria entrar
+  dataPgto: string; // pagamento ao vendedor (pago ou programado)
+  status: StatusConf;
+  mes: string; // mês usado no filtro de período: do pagamento; sem data, o da parcela do cliente
+};
+
+export function montarConfirmacoes(cs: Contrato150[], ref = mesReferencia()): Confirmacao[] {
+  const out: Confirmacao[] = [];
+  for (const c of cs) {
+    if (!c.dataVenda) continue;
+    const mv = c.dataVenda.slice(0, 7);
+    for (const n of [2, 3] as const) {
+      const valor = n === 2 ? c.v2 : c.v3;
+      if (!valor) continue; // quem recebeu 100% na 1ª não tem 2ª/3ª
+      const entrou = n === 2 ? c.e2 : c.e3;
+      const per = n === 2 ? c.per2 : c.per3;
+      const dt = n === 2 ? c.d2 : c.d3;
+      const realizada = n === 2 ? c.s2 : c.s3;
+      const previsto = somaMes(mv, n - 1);
+      const mesCliente = (entrou && mesDoPeriodo(per)) || previsto;
+      const status: StatusConf = realizada
+        ? "pago"
+        : entrou
+          ? dt ? "programado" : "a_programar"
+          : previsto <= somaMes(ref, -1) ? "nao_entrou" : "aguardando";
+      out.push({
+        id: c.contrato + "|" + c.codVendedor + "|" + n,
+        contrato: c.contrato,
+        cliente: c.cliente,
+        vendedor: c.vendedor,
+        supervisor: c.supervisor,
+        filial: c.filial,
+        parcela: n,
+        valor,
+        dataVenda: c.dataVenda,
+        periodo: entrou ? per : "",
+        mesCliente,
+        dataPgto: realizada || entrou ? dt : "",
+        status,
+        mes: (realizada || entrou) && dt ? dt.slice(0, 7) : mesCliente,
+      });
+    }
+  }
+  return out;
+}
+
+// ======================= inadimplência =======================
+
+export type Situacao = "inadimplente" | "atencao" | "em_dia" | "completo";
+export const SITUACAO: Record<Situacao, { label: string; cor: string; ajuda: string }> = {
+  inadimplente: { label: "Inadimplente", cor: "vermelho", ajuda: "Parcela da regra que venceu até o mês anterior ao de referência e não entrou" },
+  atencao: { label: "Atenção", cor: "amarelo", ajuda: "Falta só a parcela do mês de referência (pode ser atraso de lançamento)" },
+  em_dia: { label: "Em dia", cor: "azul", ajuda: "Todas as parcelas vencidas entraram" },
+  completo: { label: "Completo", cor: "verde", ajuda: "Pagou todas as parcelas da regra" },
+};
+
+export type BaseInad = "ne" | "pim" | "pericia" | "vitalicio";
+export const BASES: Record<BaseInad, { label: string; curto: string; unidade: string }> = {
+  ne: { label: "Individual NE (Pgtos 150%)", curto: "Individual", unidade: "contratos" },
+  pim: { label: "PIM SP (PIM 2025/26)", curto: "PIM SP", unidade: "empresas" },
+  pericia: { label: "Perícia SP (PERICIA 2025/26)", curto: "Perícia SP", unidade: "clientes" },
+  vitalicio: { label: "Vitalício PIM SP (VITALICIO PIM)", curto: "Vitalício PIM", unidade: "empresas" },
+};
+
+export type ItemInad = {
+  id: string;
+  base: BaseInad;
+  codigo: string; // contrato / CD EMPRESA / CD USUARIO
+  cliente: string;
+  vendedor: string;
+  supervisor: string;
+  entrada: string; // yyyy-mm da 1ª parcela / venda
+  ultima: number; // última parcela que entrou
+  ultimoMes: string; // yyyy-mm da última parcela que entrou
+  faltando: string; // ex. "2ª, 3ª"
+  situacao: Situacao;
+  avaliado: boolean; // entra na taxa (entrada até 2 meses antes da referência)
+  valorParcela: number; // mensalidade / valor médio da parcela
+  recebido: number;
+  emAberto: number; // NE: mensalidades que não entraram; SP: comissão da empresa que deixou de entrar
+  comissaoTravada: number; // NE: 2ª/3ª do vendedor que não sai porque a parcela não entrou
+  regra?: string;
+  mes: string; // filtro de período = mês de entrada
+};
+
+const ord = (n: number) => n + "ª";
+
+/** Individual NE: 2ª, 3ª e 4ª parcela do cliente pela Pgtos 150%. */
+export function inadNe(cs: Contrato150[], ref = mesReferencia()): ItemInad[] {
+  const out: ItemInad[] = [];
+  for (const c of cs) {
+    if (!c.dataVenda) continue;
+    const mv = c.dataVenda.slice(0, 7);
+    if (mv > ref) continue;
+    const m = c.e4 ? 4 : c.e3 ? 3 : c.e2 ? 2 : 1;
+    const esperado = Math.min(4, difMes(mv, ref) + 1);
+    const ultimoMes = mesDoPeriodo(m === 4 ? c.per4 : m === 3 ? c.per3 : m === 2 ? c.per2 : "") || somaMes(mv, m - 1);
+    const faltam: number[] = [];
+    for (let n = m + 1; n <= esperado; n++) faltam.push(n);
+    const situacao: Situacao = m >= 4 ? "completo" : m >= esperado ? "em_dia" : m === esperado - 1 ? "atencao" : "inadimplente";
+    const travada = (faltam.includes(2) ? c.v2 : 0) + (faltam.includes(3) ? c.v3 : 0);
+    out.push({
+      id: "ne|" + c.contrato + "|" + c.codVendedor,
+      base: "ne",
+      codigo: c.contrato,
+      cliente: c.cliente,
+      vendedor: c.vendedor,
+      supervisor: c.supervisor,
+      entrada: mv,
+      ultima: m,
+      ultimoMes,
+      faltando: faltam.map(ord).join(", "),
+      situacao,
+      avaliado: mv <= somaMes(ref, -2),
+      valorParcela: c.valorContrato,
+      recebido: c.valorContrato * m,
+      emAberto: situacao === "inadimplente" || situacao === "atencao" ? c.valorContrato * faltam.length : 0,
+      comissaoTravada: situacao === "inadimplente" || situacao === "atencao" ? travada : 0,
+      regra: c.pct,
+      mes: mv,
+    });
+  }
+  return out;
+}
+
+type Grupo = { parcelas: Map<number, { mes: string; base: number; comissao: number }>; recente: Lancamento };
+function agrupar(ls: Lancamento[], chave: (l: Lancamento) => string) {
+  const m = new Map<string, Grupo>();
+  for (const l of ls) {
+    const k = chave(l);
+    const n = parseInt(l.parcela, 10);
+    if (!k || !Number.isFinite(n) || n < 1) continue;
+    let g = m.get(k);
+    if (!g) m.set(k, (g = { parcelas: new Map(), recente: l }));
+    if ((l.dataVenda || "") > (g.recente.dataVenda || "")) g.recente = l;
+    const p = g.parcelas.get(n) || { mes: l.mes, base: 0, comissao: 0 };
+    if (l.mes && (!p.mes || l.mes < p.mes)) p.mes = l.mes;
+    p.base += l.valorBase;
+    p.comissao += l.valor;
+    g.parcelas.set(n, p);
+  }
+  return m;
+}
+const media = (g: Grupo, ns: number[]) => {
+  const vs = ns.map((n) => g.parcelas.get(n)?.base || 0).filter((v) => v > 0);
+  return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : 0;
+};
+
+/** PIM SP: cada CD EMPRESA. Regra 1ª, 2ª e 3ª 100%, 4ª 50%; da 5ª em diante é vitalício. */
+export function inadPim(pimInfo: Lancamento[], ref = mesReferencia()): ItemInad[] {
+  const out: ItemInad[] = [];
+  const regra: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 0.5 };
+  for (const [cod, g] of agrupar(pimInfo, (l) => String(l.contrato || "").trim().toUpperCase().slice(0, 5))) {
+    const p1 = g.parcelas.get(1);
+    if (!p1?.mes || p1.mes > ref) continue; // sem a 1ª (sem adesão) fica de fora
+    const ns = [...g.parcelas.keys()].filter((n) => n <= 4);
+    const m = Math.max(...ns);
+    const ultimoMes = [...g.parcelas.entries()].reduce((a, [, p]) => (p.mes > a ? p.mes : a), "");
+    const esperado = Math.min(4, difMes(p1.mes, ref) + 1);
+    const situacao: Situacao = m >= 4 ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
+    const faltam: number[] = [];
+    for (let n = m + 1; n <= esperado; n++) faltam.push(n);
+    const vp = media(g, ns);
+    const r = g.recente;
+    out.push({
+      id: "pim|" + cod,
+      base: "pim",
+      codigo: cod,
+      cliente: r.empresa || r.cliente,
+      vendedor: r.vendedor,
+      supervisor: r.supervisor,
+      entrada: p1.mes,
+      ultima: m,
+      ultimoMes,
+      faltando: situacao === "inadimplente" || situacao === "atencao" ? faltam.map(ord).join(", ") : "",
+      situacao,
+      avaliado: p1.mes <= somaMes(ref, -2),
+      valorParcela: vp,
+      recebido: ns.reduce((a, n) => a + (g.parcelas.get(n)?.comissao || 0), 0),
+      emAberto: situacao === "inadimplente" || situacao === "atencao" ? faltam.reduce((a, n) => a + vp * regra[n], 0) : 0,
+      comissaoTravada: 0,
+      mes: p1.mes,
+    });
+  }
+  return out;
+}
+
+/** Perícia SP: cada CD USUARIO. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%. */
+export function inadPericia(perInfo: Lancamento[], ref = mesReferencia()): ItemInad[] {
+  const out: ItemInad[] = [];
+  for (const [cod, g] of agrupar(perInfo, (l) => String(l.contrato || "").trim().toUpperCase())) {
+    const p1 = g.parcelas.get(1);
+    if (!p1?.mes || p1.mes > ref) continue;
+    if (![...g.parcelas.values()].some((p) => p.base || p.comissao)) continue; // tudo zerado
+    const antiga = p1.mes <= "2026-03";
+    const regra: Record<number, number> = antiga ? { 1: 1, 2: 1, 6: 0.5, 13: 0.5 } : { 1: 1, 2: 1, 3: 1 };
+    const daRegra = Object.keys(regra).map(Number);
+    const faltam = daRegra.filter((n) => n > 1 && !g.parcelas.has(n) && somaMes(p1.mes, n - 1) <= somaMes(ref, -1));
+    const noMes = daRegra.filter((n) => n > 1 && !g.parcelas.has(n) && somaMes(p1.mes, n - 1) === ref);
+    const todas = daRegra.every((n) => g.parcelas.has(n));
+    const situacao: Situacao = faltam.length ? "inadimplente" : noMes.length ? "atencao" : todas ? "completo" : "em_dia";
+    const ns = [...g.parcelas.keys()];
+    const m = Math.max(...ns);
+    const vp = media(g, ns);
+    const r = g.recente;
+    const falta = faltam.length ? faltam : noMes;
+    out.push({
+      id: "per|" + cod,
+      base: "pericia",
+      codigo: cod,
+      cliente: r.cliente,
+      vendedor: r.vendedor,
+      supervisor: r.supervisor,
+      entrada: p1.mes,
+      ultima: m,
+      ultimoMes: [...g.parcelas.values()].reduce((a, p) => (p.mes > a ? p.mes : a), ""),
+      faltando: situacao === "inadimplente" || situacao === "atencao" ? falta.map(ord).join(", ") : "",
+      situacao,
+      avaliado: p1.mes <= somaMes(ref, -2),
+      valorParcela: vp,
+      recebido: daRegra.reduce((a, n) => a + (g.parcelas.get(n)?.comissao || 0), 0),
+      emAberto: falta.reduce((a, n) => a + vp * regra[n], 0) * (situacao === "inadimplente" || situacao === "atencao" ? 1 : 0),
+      comissaoTravada: 0,
+      regra: antiga ? "Até mar/26" : "A partir de abr/26",
+      mes: p1.mes,
+    });
+  }
+  return out;
+}
+
+/** Vitalício PIM (só master): empresas que pagaram as 4 parcelas e não têm vitalício lançado no mês de referência nem no anterior. */
+export function inadVitalicio(pimInfo: Lancamento[], vitPim: Lancamento[], ref = mesReferencia()): ItemInad[] {
+  const vit = agrupar(vitPim, (l) => String(l.contrato || "").trim().toUpperCase().slice(0, 5));
+  const out: ItemInad[] = [];
+  for (const [cod, g] of agrupar(pimInfo, (l) => String(l.contrato || "").trim().toUpperCase().slice(0, 5))) {
+    const p4 = g.parcelas.get(4);
+    if (!p4?.mes || somaMes(p4.mes, 1) > somaMes(ref, -1)) continue; // ainda não deveria estar no vitalício
+    const v = vit.get(cod);
+    const meses = new Set<string>();
+    let recebido = 0;
+    for (const [n, p] of v?.parcelas || []) if (n >= 5) { meses.add(p.mes); recebido += p.comissao; }
+    const ultimoMes = [...meses].sort().pop() || "";
+    const situacao: Situacao = meses.has(ref) ? "em_dia" : meses.has(somaMes(ref, -1)) ? "atencao" : "inadimplente";
+    const vp = media(g, [1, 2, 3, 4]);
+    const r = g.recente;
+    out.push({
+      id: "vit|" + cod,
+      base: "vitalicio",
+      codigo: cod,
+      cliente: r.empresa || r.cliente,
+      vendedor: r.vendedor,
+      supervisor: r.supervisor,
+      entrada: g.parcelas.get(1)?.mes || p4.mes,
+      ultima: Math.max(4, ...(v ? [...v.parcelas.keys()] : [])),
+      ultimoMes: ultimoMes || p4.mes,
+      faltando: situacao === "em_dia" ? "" : situacao === "atencao" ? "vitalício do mês" : "vitalício",
+      situacao,
+      avaliado: true,
+      valorParcela: vp,
+      recebido,
+      emAberto: situacao === "em_dia" ? 0 : vp * 0.04, // 4% da parcela por mês
+      comissaoTravada: 0,
+      mes: g.parcelas.get(1)?.mes || p4.mes,
+    });
+  }
+  return out;
+}
