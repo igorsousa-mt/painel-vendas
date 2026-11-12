@@ -199,7 +199,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
                     <div className="muted small">Orç. {o.orcamento}{o.cpf ? ` · CPF ${mascararCpf(o.cpf)}` : ""}</div>
                   </td>
                   <td data-r="Vendedor">{titulo(o.vendedor)}{!soEquipe && <div className="muted small">{titulo(o.supervisor)}</div>}</td>
-                  <td className="num" data-r="Telefone">
+                  <td className="num" data-r="Telefone" style={{ whiteSpace: "nowrap" }}>
                     {o.telefone ? <a href={"tel:" + o.telefone.replace(/\D/g, "")}>{formatarFone(o.telefone)}</a> : <span className="muted">—</span>}
                   </td>
                   <td data-r="Praça">{titulo(o.nomePraca)}</td>
