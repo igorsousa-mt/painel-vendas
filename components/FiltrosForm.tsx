@@ -10,7 +10,8 @@ export default function FiltrosForm(props: {
   supervisores: Opcao[] | null; // null = não mostra (supervisor com 1 só)
   vendedores: Opcao[];
   status: Opcao[];
-  valores: { periodo: string; supervisor: string; vendedor: string; status: string; q: string };
+  valores: { periodo: string; supervisor: string; vendedor: string; status: string; q: string; origem?: string };
+  origens?: Opcao[]; // filtro de origem (ex. tela de Inadimplência)
   rota?: string; // página que recebe os filtros (padrão: Pagamentos)
   rotuloStatus?: string;
   manter?: string[]; // parâmetros da URL que não estão no formulário e devem continuar (ex. "base")
@@ -39,7 +40,7 @@ export default function FiltrosForm(props: {
   return (
     <form
       ref={form}
-      className="filtros"
+      className={props.origens ? "filtros filtros-prod" : "filtros"}
       onSubmit={(e) => {
         e.preventDefault();
         enviar();
@@ -54,6 +55,17 @@ export default function FiltrosForm(props: {
           ))}
         </select>
       </div>
+      {props.origens && (
+        <div>
+          <label>Origem</label>
+          <select name="origem" defaultValue={v.origem || ""} onChange={() => enviar()}>
+            <option value="">Todas</option>
+            {props.origens.map((o) => (
+              <option key={o.valor} value={o.valor}>{o.rotulo}</option>
+            ))}
+          </select>
+        </div>
+      )}
       {props.supervisores && (
         <div>
           <label>Supervisor</label>
