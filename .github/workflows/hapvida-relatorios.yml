@@ -5,7 +5,12 @@ on:
     # toda madrugada, 2h17, e de novo às 13h17 (horário de Brasília)
     - cron: "17 5 * * *"
     - cron: "17 16 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      sondar:
+        description: "Só testar os tipos do relatório de confirmação (não grava)"
+        type: boolean
+        default: false
 
 concurrency:
   group: hapvida-relatorios
@@ -27,3 +32,4 @@ jobs:
         env:
           HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          SONDAR: ${{ inputs.sondar && '1' || '' }}
