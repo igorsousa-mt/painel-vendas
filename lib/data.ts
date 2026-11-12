@@ -19,14 +19,14 @@ export type StatusKey =
   | "repique";
 
 export const STATUS: Record<StatusKey, { label: string; cor: string; ajuda: string }> = {
-  pago: { label: "Pago", cor: "verde", ajuda: "Transferência realizada / PAGO" },
-  programado: { label: "A pagar", cor: "azul", ajuda: "Programado, aguardando pagamento" },
-  auditoria: { label: "Em auditoria", cor: "amarelo", ajuda: "AG. LIB. AUDITORIA" },
-  retido: { label: "Retido", cor: "laranja", ajuda: "Valor retido / PGTO RETIDO" },
-  cancelado: { label: "Cancelado", cor: "vermelho", ajuda: "Transferência cancelada / CANCELADO" },
-  estorno: { label: "Estorno", cor: "roxo", ajuda: "Descontada / estornada" },
-  empresa: { label: "Empresa", cor: "cinza", ajuda: "Status EMPRESA na planilha NDI SP" },
-  repique: { label: "Repique", cor: "rosa", ajuda: "Status REPIQUE na planilha NDI SP" },
+  pago: { label: "Pago", cor: "verde", ajuda: "Comissão já paga ao vendedor" },
+  programado: { label: "A pagar", cor: "azul", ajuda: "Pagamento programado, aguardando a data" },
+  auditoria: { label: "Em auditoria", cor: "amarelo", ajuda: "Aguardando liberação da auditoria" },
+  retido: { label: "Retido", cor: "laranja", ajuda: "Pagamento retido" },
+  cancelado: { label: "Cancelado", cor: "vermelho", ajuda: "Pagamento cancelado" },
+  estorno: { label: "Estorno", cor: "roxo", ajuda: "Comissão descontada / estornada" },
+  empresa: { label: "Empresa", cor: "cinza", ajuda: "Parcela que fica com a empresa" },
+  repique: { label: "Repique", cor: "rosa", ajuda: "Repique" },
 };
 
 export type FonteKey = "ind_ne" | "pim_sp" | "ind_sp" | "vit_pim" | "vit_ind";
@@ -35,7 +35,7 @@ export type FonteKey = "ind_ne" | "pim_sp" | "ind_sp" | "vit_pim" | "vit_ind";
 const vitalicioPorUltimo = (f: FonteKey) => (f === "vit_pim" || f === "vit_ind" ? 1 : 0);
 
 export const FONTES: Record<FonteKey, { label: string; curto: string; grupo: string }> = {
-  ind_ne: { label: "Individual – 1ª Parcela (Pagamentos)", curto: "Individual", grupo: "1 Parcela do Vendedor" },
+  ind_ne: { label: "Individual – 1ª parcela", curto: "Individual", grupo: "1 Parcela do Vendedor" },
   pim_sp: { label: "PIM SP", curto: "PIM SP", grupo: "NDI SP" },
   ind_sp: { label: "Individual SP", curto: "Individual SP", grupo: "NDI SP" },
   vit_pim: { label: "Vitalício PIM", curto: "Vitalício PIM", grupo: "NDI SP" },
