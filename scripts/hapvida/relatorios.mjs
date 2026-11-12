@@ -109,8 +109,8 @@ async function coletarPraca(codigo, senha, inicio, fim) {
       const venda = mesMais(comp, -Number(parc));
       const ini = dd(venda);
       const fimMes = dd(new Date(venda.getFullYear(), venda.getMonth() + 1, 0));
-      // vtpTipo: tipo de contrato do relatório (0 é o que bate com as planilhas de individual; 1 e 2 são as outras opções)
-      for (const tipo of ["0", "1", "2"]) {
+      // vtpTipo "0": é o que bate com as planilhas de individual (2 e 3 trazem o mesmo; 1 dá erro)
+      for (const tipo of ["0"]) {
         let html = "";
         try {
           html = await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: tipo, wnumParc: parc, wTipoRel: "1", wdataInicio: ini, wdataFim: fimMes });
