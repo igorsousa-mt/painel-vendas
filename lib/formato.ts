@@ -22,6 +22,8 @@ export const titulo = (s: string) =>
   s.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, (x) => x.toLowerCase());
 
 export const mascararCpf = (cpf: string) => {
+  // a planilha às vezes perde os zeros do começo (CPF com 9 ou 10 dígitos): completa antes de mascarar
   const d = cpf.replace(/\D/g, "");
-  return d.length === 11 ? `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**` : cpf;
+  const c = d.length >= 8 && d.length <= 11 ? d.padStart(11, "0") : "";
+  return c ? `***.${c.slice(3, 6)}.${c.slice(6, 9)}-**` : d ? "***" : "";
 };
