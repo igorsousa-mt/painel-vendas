@@ -109,12 +109,21 @@ async function coletarPraca(codigo, senha, inicio, fim) {
       const venda = mesMais(comp, -Number(parc));
       const ini = dd(venda);
       const fimMes = dd(new Date(venda.getFullYear(), venda.getMonth() + 1, 0));
-      const html = await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "1", wdataInicio: ini, wdataFim: fimMes });
-      for (const c of linhasTabela(html)) {
-        if (c.some(ehUsuario)) continue;
-        // linha do vendedor: Cod | Vendedor | Usu. Novos | Usu. Conf. | Cont. Conf. | Ct(%) | Us(%)
-        if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "")) {
-          resumo.push([codigo, nome, parc, ym(venda), ym(comp), c[0], c[1], c[2], c[3], c[4], c[5], c[6]]);
+      // vtpTipo: tipo de contrato do relatório (0 é o que bate com as planilhas de individual; 1 e 2 são as outras opções)
+      for (const tipo of ["0", "1", "2"]) {
+        let html = "";
+        try {
+          html = await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: tipo, wnumParc: parc, wTipoRel: "1", wdataInicio: ini, wdataFim: fimMes });
+        } catch (e) {
+          if (tipo === "0") throw e;
+          continue; // opção que a praça não tem
+        }
+        for (const c of linhasTabela(html)) {
+          if (c.some(ehUsuario)) continue;
+          // linha do vendedor: Cod | Vendedor | Usu. Novos | Usu. Conf. | Cont. Conf. | Ct(%) | Us(%)
+          if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "")) {
+            resumo.push([codigo, nome, parc, ym(venda), ym(comp), c[0], c[1], c[2], c[3], c[4], c[5], c[6], tipo]);
+          }
         }
       }
     }
