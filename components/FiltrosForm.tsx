@@ -11,6 +11,9 @@ export default function FiltrosForm(props: {
   vendedores: Opcao[];
   status: Opcao[];
   valores: { periodo: string; supervisor: string; vendedor: string; status: string; q: string };
+  rota?: string; // página que recebe os filtros (padrão: Pagamentos)
+  rotuloStatus?: string;
+  manter?: string[]; // parâmetros da URL que não estão no formulário e devem continuar (ex. "base")
 }) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -20,14 +23,16 @@ export default function FiltrosForm(props: {
   function enviar(mudou?: string) {
     const fd = new FormData(form.current!);
     const p = new URLSearchParams();
-    const fonte = sp.get("fonte");
-    if (fonte) p.set("fonte", fonte);
+    for (const k of props.manter || ["fonte"]) {
+      const x = sp.get(k);
+      if (x) p.set(k, x);
+    }
     for (const [k, v] of fd.entries()) {
       // trocar supervisor limpa vendedor
       if (mudou === "supervisor" && k === "vendedor") continue;
       if (v) p.set(k, String(v));
     }
-    start(() => router.push(`/?${p.toString()}`));
+    start(() => router.push(`${props.rota || "/"}?${p.toString()}`));
   }
 
   const v = props.valores;
@@ -70,7 +75,7 @@ export default function FiltrosForm(props: {
         </select>
       </div>
       <div>
-        <label>Status</label>
+        <label>{props.rotuloStatus || "Status"}</label>
         <select name="status" defaultValue={v.status} onChange={() => enviar()}>
           <option value="">Todos</option>
           {props.status.map((o) => (
@@ -80,7 +85,7 @@ export default function FiltrosForm(props: {
       </div>
       <div style={props.supervisores ? undefined : { gridColumn: "span 2" }}>
         <label>Buscar</label>
-        <input name="q" defaultValue={v.q} placeholder="Cliente, contrato, CPF, empresa…" inputMode="search" />
+        <input name="q" defaultValue={v.q} placeholder="Cliente, contrato, vendedor, empresa…" inputMode="search" />
       </div>
       <div className="acao">
         <button className="btn" type="submit" disabled={pendente}>{pendente ? "Filtrando…" : "Filtrar"}</button>
