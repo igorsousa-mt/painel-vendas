@@ -77,7 +77,7 @@ export function mesDoPeriodo(p: string) {
 
 export type StatusConf = "pago" | "programado" | "a_programar" | "aguardando" | "nao_entrou";
 export const STATUS_CONF: Record<StatusConf, { label: string; cor: string; ajuda: string }> = {
-  pago: { label: "Pago", cor: "verde", ajuda: "Comissão da parcela paga ao vendedor (Status = Realizada)" },
+  pago: { label: "Pago", cor: "verde", ajuda: "Comissão da parcela já paga ao vendedor" },
   programado: { label: "Programado", cor: "azul", ajuda: "A parcela do cliente entrou e o pagamento ao vendedor já tem data" },
   a_programar: { label: "A programar", cor: "amarelo", ajuda: "A parcela do cliente entrou, mas o pagamento ainda não tem data" },
   aguardando: { label: "Aguardando cliente", cor: "cinza", ajuda: "A parcela do cliente ainda não entrou, mas está no prazo" },
@@ -164,10 +164,10 @@ export const SITUACAO: Record<Situacao, { label: string; cor: string; ajuda: str
 
 export type BaseInad = "ne" | "pim" | "pericia" | "vitalicio";
 export const BASES: Record<BaseInad, { label: string; curto: string; unidade: string }> = {
-  ne: { label: "Individual (aba Pgtos 150%)", curto: "Individual", unidade: "contratos" },
-  pim: { label: "PIM SP (PIM 2025/26)", curto: "PIM SP", unidade: "empresas" },
-  pericia: { label: "Individual SP (aba PERICIA 2025/26)", curto: "Individual SP", unidade: "clientes" },
-  vitalicio: { label: "Vitalício PIM SP (VITALICIO PIM)", curto: "Vitalício PIM", unidade: "empresas" },
+  ne: { label: "Individual", curto: "Individual", unidade: "contratos" },
+  pim: { label: "PIM SP", curto: "PIM SP", unidade: "empresas" },
+  pericia: { label: "Individual SP", curto: "Individual SP", unidade: "clientes" },
+  vitalicio: { label: "Vitalício PIM", curto: "Vitalício PIM", unidade: "empresas" },
 };
 
 export type ItemInad = {
