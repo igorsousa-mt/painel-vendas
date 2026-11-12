@@ -66,10 +66,18 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
     return [...m.values()];
   };
   const total = somar(filtradas, () => "TOTAL")[0] || { nome: "TOTAL", sup: "", p2: zero(), p3: zero() };
-  const porSup = somar(filtradas, (c) => c.supervisor).sort((a, b) => pct(b.p2) - pct(a.p2) || b.p2.novos - a.p2.novos);
-  const porVend = somar(filtradas, (c) => c.codVendedor + "|" + c.vendedor)
-    .map((l) => ({ ...l, nome: l.nome.split("|")[1] || l.nome }))
-    .sort((a, b) => (ordem === "menor" ? pct(a.p2) - pct(b.p2) : pct(b.p2) - pct(a.p2)) || b.p2.novos - a.p2.novos);
+  const porSup = somar(filtradas, (c) => c.supervisor).sort((a, b) => (a.p2.novos ? 0 : 1) - (b.p2.novos ? 0 : 1) || pct(b.p2) - pct(a.p2) || b.p2.novos - a.p2.novos);
+  // o mesmo vendedor tem um código em cada praça: junta pelo nome
+  const semVenda = (l: Linha) => (l.p2.novos ? 0 : 1);
+  const porVend = somar(filtradas, (c) => c.vendedor.toUpperCase().replace(/\s+/g, " ").trim())
+    .filter((l) => l.p2.novos || l.p3.novos)
+    .sort(
+      (a, b) =>
+        semVenda(a) - semVenda(b) ||
+        (ordem === "menor" ? pct(a.p2) - pct(b.p2) : pct(b.p2) - pct(a.p2)) ||
+        (ordem === "menor" ? pct(a.p3) - pct(b.p3) : pct(b.p3) - pct(a.p3)) ||
+        b.p2.novos - a.p2.novos,
+    );
 
   // meta do total: do supervisor filtrado (ou do único da equipe); senão a PADRÃO
   const supMeta = supervisor || (supervisores.length === 1 ? supervisores[0] : "");
@@ -258,7 +266,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                     {porVend.map((l) => {
                       const m = metaDe(l.sup);
                       return (
-                        <tr key={l.nome + l.sup}>
+                        <tr key={l.nome}>
                           <td className="lead">
                             <div className="nome">{titulo(l.nome)}</div>
                             {mostrarSup && <div className="muted small">{titulo(l.sup)}</div>}
