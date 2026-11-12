@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { exigirSessao } from "@/lib/auth";
+import { exigirSessao, exigirTela } from "@/lib/auth";
 import { getDados, STATUS, FONTES, type StatusKey, type FonteKey, type Lancamento } from "@/lib/data";
 import { lerFiltros, visiveis, aplicar, resumir, ranking, mesesDisponiveis, type Filtros } from "@/lib/consulta";
 import { brl, brlCurto, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
@@ -75,7 +75,7 @@ function Parcelas({ l }: { l: Lancamento }) {
 }
 
 export default async function Painel({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const sessao = await exigirSessao();
+  const sessao = await exigirTela("pagamentos");
   const sp = await searchParams;
   const dados = await getDados();
   const meus = visiveis(dados.lancamentos, sessao);
