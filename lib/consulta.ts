@@ -37,7 +37,7 @@ export function visiveis(todos: Lancamento[], s: Sessao) {
 
 /** Mesma regra para as outras telas (confirmação, inadimplência): só os supervisores do usuário. */
 export function daEquipe<T extends { supervisor: string }>(todos: T[], s: Sessao): T[] {
-  if (s.perfil === "master") return todos;
+  if (s.perfil === "master" || s.perfil === "cobranca") return todos; // cobrança vê todas as equipes
   const meus = new Set(s.supervisores.map(apelidar));
   return todos.filter((l) => meus.has(l.supervisor));
 }
