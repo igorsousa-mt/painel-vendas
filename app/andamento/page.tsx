@@ -11,6 +11,14 @@ export const maxDuration = 60;
 
 const ORDEM: Etapa[] = ["digitacao", "cliente", "pagamento", "auditoria", "processado", "cancelado"];
 
+/** telefone do cliente: (85) 99999-9999; se não reconhecer, mostra como veio */
+function formatarFone(t: string) {
+  const d = t.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  if (d.length === 11) return "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7);
+  if (d.length === 10) return "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6);
+  return t;
+}
+
 export default async function Andamento({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sessao = await exigirSessao();
   const sp = await searchParams;
@@ -180,7 +188,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
         <div className="card tabela-wrap">
           <table className="cartoes">
             <thead>
-              <tr><th>Envio</th><th>Cliente / orçamento</th><th>Vendedor</th><th>Praça</th><th className="r">Vidas</th><th className="r">Valor</th><th>Status</th></tr>
+              <tr><th>Envio</th><th>Cliente / orçamento</th><th>Vendedor</th><th>Telefone</th><th>Praça</th><th className="r">Vidas</th><th className="r">Valor</th><th>Status</th></tr>
             </thead>
             <tbody>
               {lista.slice(0, LIMITE).map((o) => (
@@ -191,6 +199,9 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
                     <div className="muted small">Orç. {o.orcamento}{o.cpf ? ` · CPF ${mascararCpf(o.cpf)}` : ""}</div>
                   </td>
                   <td data-r="Vendedor">{titulo(o.vendedor)}{!soEquipe && <div className="muted small">{titulo(o.supervisor)}</div>}</td>
+                  <td className="num" data-r="Telefone">
+                    {o.telefone ? <a href={"tel:" + o.telefone.replace(/\D/g, "")}>{formatarFone(o.telefone)}</a> : <span className="muted">—</span>}
+                  </td>
                   <td data-r="Praça">{titulo(o.nomePraca)}</td>
                   <td className="r num" data-r="Vidas">{int(o.vidas)}</td>
                   <td className="r num" data-r="Valor">{brl(o.valor)}</td>
