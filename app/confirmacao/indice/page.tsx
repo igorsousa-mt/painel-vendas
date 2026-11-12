@@ -13,7 +13,7 @@ export const maxDuration = 60;
 // Índice de confirmação da 2ª e 3ª parcela (Relatório de Confirmação de Parcelas por Vendedor, do Controle de Relatórios da Hapvida).
 // Mesma conta das planilhas CONFIRMAÇÃO 2ª e 3º: Usu. Conf. ÷ Usu. Novos.
 
-// empresas e as praças de cada uma
+// empresas do filtro e as praças de cada uma
 const EMPRESAS: { valor: string; rotulo: string; pracas: string[] }[] = [
   {
     valor: "AMELS",
