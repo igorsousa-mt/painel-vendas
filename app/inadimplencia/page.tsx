@@ -70,10 +70,14 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   // supervisor e gerente não veem o vitalício
   const bases = (Object.keys(BASES) as BaseInad[]).filter((b) => master || b !== "vitalicio");
   const meus = Object.fromEntries(bases.map((b) => [b, daEquipe(memo!.itens[b], sessao)])) as Record<BaseInad, ItemInad[]>;
-  const comDados = bases.filter((b) => meus[b].length);
-  const base: BaseInad = sp.base && bases.includes(sp.base as BaseInad) ? (sp.base as BaseInad) : comDados[0] || "ne";
-  const todos = meus[base] || [];
-  const B = BASES[base];
+  // origem: vazio = Individual + PIM SP + Individual SP juntos (o vitalício só aparece escolhendo a origem)
+  const origens = bases.filter((b) => meus[b].length);
+  const origem = (sp.origem && bases.includes(sp.origem as BaseInad) ? sp.origem : "") as BaseInad | "";
+  const incluidas: BaseInad[] = origem ? [origem] : (["ne", "pim", "pericia"] as BaseInad[]).filter((b) => bases.includes(b));
+  const todos = incluidas.flatMap((b) => meus[b] || []);
+  const base: BaseInad | "todas" = origem || "todas";
+  const B = origem ? BASES[origem] : { label: "Individual, PIM SP e Individual SP", curto: "Geral", unidade: "clientes" };
+  const tem = (b: BaseInad) => incluidas.includes(b);
 
   const f = {
     periodo: sp.periodo || "12m",
@@ -84,7 +88,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
     pagina: Math.max(1, Number(sp.pagina) || 1),
   };
   const link = (muda: Record<string, string | number>) => {
-    const m: Record<string, string> = { base, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q };
+    const m: Record<string, string> = { origem, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q };
     for (const [k, v] of Object.entries(muda)) m[k] = String(v);
     const p = new URLSearchParams(Object.entries(m).filter(([k, v]) => v && !(k === "pagina" && v === "1")));
     return `/inadimplencia?${p}`;
@@ -146,13 +150,16 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const maxPct = Math.max(0.1, ...porMes.map((m) => (m.aval ? m.inad / m.aval : 0)));
 
   const vit = base === "vitalicio";
-  const rotAberto = base === "ne" ? "Mensalidades em aberto" : vit ? "Vitalício perdido por mês" : "Deixou de receber";
+  const rotAberto = base === "ne" ? "Mensalidades em aberto" : vit ? "Vitalício perdido por mês" : base === "todas" ? "Em aberto" : "Deixou de receber";
   const subAberto =
     base === "ne"
       ? "valor das parcelas do cliente que não entraram"
       : vit
         ? "4% da parcela de cada empresa sem vitalício"
-        : "comissão da empresa nas parcelas que não entraram";
+        : base === "todas"
+          ? "mensalidades do Individual + comissão do SP que não entrou"
+          : "comissão da empresa nas parcelas que não entraram";
+  const colAberto = base === "ne" ? "Em aberto" : vit ? "Por mês" : base === "todas" ? "Em aberto" : "Deixou de receber";
 
   return (
     <>
@@ -160,29 +167,22 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
       <main>
         {dados.erros.map((e) => <div key={e} className="aviso erro">{e}</div>)}
 
-        <div className="fontes">
-          {bases.filter((b) => meus[b].length || b === base).map((b) => (
-            <Link key={b} href={`/inadimplencia?base=${b}`} className={b === base ? "ativo" : ""} title={BASES[b].label}>
-              {BASES[b].curto}
-            </Link>
-          ))}
-        </div>
-
         <div className="secao-titulo" style={{ marginTop: 0 }}>
-          <h2>Inadimplência · {B.curto}</h2>
+          <h2>Inadimplência{origem ? ` · ${B.curto}` : ""}</h2>
           <span className="muted small">referência {mesBR(ref)} (último mês fechado) · {B.label}</span>
         </div>
 
         <div className="card card-pad">
           <FiltrosForm
             rota="/inadimplencia"
-            manter={["base"]}
+            manter={[]}
+            origens={origens.map((b) => ({ valor: b, rotulo: BASES[b].curto }))}
             rotuloStatus="Situação"
             periodos={periodos}
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
             status={ORDEM.map((k) => ({ valor: k, rotulo: SITUACAO[k].label }))}
-            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
+            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, origem }}
           />
         </div>
 
@@ -206,10 +206,10 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             <div className="sub">{vit ? `nada em ${mesBR(somaMes(ref, -1))} nem em ${mesBR(ref)}` : "pagaram só a 1ª e nada depois"}</div>
           </div>
           <div className="card kpi">
-            <div className="rot">{base === "ne" ? "Em atenção · comissão travada" : "Em atenção"}</div>
+            <div className="rot">{tem("ne") ? "Em atenção · comissão travada" : "Em atenção"}</div>
             <div className="val num" style={{ color: "var(--amarelo)" }}>{int(por.atencao.qtd)}</div>
             <div className="sub">
-              {base === "ne" ? `${brl(travada)} de 2ª/3ª do vendedor que não sai` : `falta só a parcela de ${mesBR(ref)}`}
+              {tem("ne") ? `${brl(travada)} de 2ª/3ª do vendedor (Individual) que não sai` : `falta só a parcela de ${mesBR(ref)}`}
             </div>
           </div>
         </div>
@@ -243,7 +243,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                     <th className="r">Inadimpl.</th>
                     <th className="r">% inadimpl.</th>
                     <th className="r">Atenção</th>
-                    <th className="r">{base === "ne" ? "Em aberto" : vit ? "Por mês" : "Deixou de receber"}</th>
+                    <th className="r">{colAberto}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -304,13 +304,14 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
               <table className="cartoes">
                 <thead>
                   <tr>
-                    <th>{base === "ne" ? "Cliente / contrato" : base === "pericia" ? "Cliente / CD usuário" : "Empresa / código"}</th>
+                    <th>{base === "ne" ? "Cliente / contrato" : base === "pericia" ? "Cliente / CD usuário" : base === "todas" ? "Cliente / código" : "Empresa / código"}</th>
                     <th>Vendedor</th>
+                    <th>Origem</th>
                     <th>Entrada</th>
                     <th>Última parcela</th>
                     <th>Faltando</th>
                     <th className="r">{base === "ne" ? "Mensalidade" : "Parcela"}</th>
-                    <th className="r">{base === "ne" ? "Em aberto" : vit ? "Por mês" : "Deixou de receber"}</th>
+                    <th className="r">{colAberto}</th>
                     <th>Situação</th>
                   </tr>
                 </thead>
@@ -328,6 +329,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                         {titulo(i.vendedor)}
                         {mostrarSup && <div className="muted small so-pc">{titulo(i.supervisor)}</div>}
                       </td>
+                      <td data-r="Origem"><span className="tag">{BASES[i.base].curto}</span></td>
                       <td className="num" data-r="Entrada">{mesBR(i.entrada)}</td>
                       <td className="num" data-r="Última parcela">{i.ultima}ª · {i.ultimoMes ? mesBR(i.ultimoMes) : "—"}</td>
                       <td data-r="Faltando">{i.faltando || "—"}</td>
@@ -359,21 +361,21 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
               <b> Inadimplente</b>: uma parcela que venceu até {mesBR(somaMes(ref, -1))} não entrou. <b>Atenção</b>: falta só a de {mesBR(ref)}, que pode ser atraso de lançamento.
               A taxa usa só quem entrou até {mesBR(somaMes(ref, -2))}.
             </li>
-            {base === "ne" && (
+            {tem("ne") && (
               <li>
-                <b>Individual NE</b>: cada contrato da aba Pgtos 150% (venda a partir de jan/2024). Olha a 2ª, 3ª e 4ª parcela do cliente (colunas 2ª, 3ª e 4ª PARCELA).
+                <b>Individual</b>: cada contrato da aba Pgtos 150% (venda a partir de jan/2024). Olha a 2ª, 3ª e 4ª parcela do cliente (colunas 2ª, 3ª e 4ª PARCELA).
                 <b> Em aberto</b>: mensalidade × parcelas que não entraram. <b>Comissão travada</b>: 2ª/3ª do vendedor de 50% que não sai enquanto a parcela não entrar.
               </li>
             )}
-            {base === "pim" && (
+            {tem("pim") && (
               <li>
                 <b>PIM SP</b>: cada CD EMPRESA da aba PIM 2025/26. Regra: 1ª, 2ª e 3ª 100%, 4ª 50%. Inadimplente quando parou antes da 4ª e não entrou nada em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}.
                 <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou. Empresas sem a 1ª (sem adesão) ficam de fora.
               </li>
             )}
-            {base === "pericia" && (
+            {tem("pericia") && (
               <li>
-                <b>Perícia SP</b>: cada CD USUÁRIO da aba PERICIA 2025/26. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%; da 4ª em diante é vitalício e não entra.
+                <b>Individual SP</b>: cada CD USUÁRIO da aba PERICIA 2025/26. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%; da 4ª em diante é vitalício e não entra.
                 <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou.
               </li>
             )}
