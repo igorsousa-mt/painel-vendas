@@ -68,6 +68,8 @@ export type Lancamento = {
   repique: boolean;
   parcela2: Parcela; // só Individual NE (Pgtos 150%)
   parcela3: Parcela;
+  /** PIM SP (ADIANT. PIM): parcelas da empresa na aba PIM 2025/26, ex. "1:paga,2:paga,3:pendente" */
+  parcelasPim?: string;
 };
 
 // ======================= utilitários =======================
@@ -250,6 +252,27 @@ export function montarNdi(rows: string[][], fonte: FonteKey): Lancamento[] {
     });
   });
   return out;
+}
+
+/**
+ * PIM SP: o ADIANT. PIM traz só o código da empresa (5 dígitos); as parcelas vêm da aba PIM 2025/26
+ * (CD EMPRESA = 5 primeiros dígitos do CD USUARIO, coluna R = PARCELA). Parcela paga se alguma linha dela está PAGO.
+ */
+export function marcarParcelasPim(lancamentos: Lancamento[], pimInfo: Lancamento[]) {
+  const porEmpresa = new Map<string, Map<number, boolean>>();
+  for (const p of pimInfo) {
+    const emp = String(p.contrato || "").trim().toUpperCase().slice(0, 5);
+    const n = parseInt(p.parcela, 10);
+    if (emp.length < 5 || !Number.isFinite(n) || n < 1) continue;
+    const m = porEmpresa.get(emp) || porEmpresa.set(emp, new Map()).get(emp)!;
+    m.set(n, (m.get(n) || false) || p.status === "pago");
+  }
+  for (const l of lancamentos) {
+    if (l.fonte !== "pim_sp") continue;
+    const m = porEmpresa.get(String(l.contrato || "").trim().toUpperCase().slice(0, 5));
+    if (!m?.size) continue;
+    l.parcelasPim = [...m].sort((a, b) => a[0] - b[0]).map(([n, paga]) => `${n}:${paga ? "paga" : "pendente"}`).join(",");
+  }
 }
 
 /** ADIANT. PIM e ADIANT. IND. */
@@ -540,6 +563,7 @@ async function carregar(): Promise<Cache> {
     apelidosEm = Date.now();
   }
   const pimInfo = montarNdi(pim, "pim_sp");
+  marcarParcelasPim(lancamentos, pimInfo);
   // estornos que vêm direto do Portal de Comissão da Hapvida
   lancamentos.push(...montarEstornosHap(est.estornos, lancamentos, pimInfo, est.estornos.length ? await donosExtra(p150, lancamentos) : undefined));
   lancamentos.sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
