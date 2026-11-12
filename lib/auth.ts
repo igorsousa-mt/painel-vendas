@@ -7,7 +7,7 @@ import { config, isDemo } from "./config";
 import { batchGet, updateRange, appendRows } from "./sheets";
 import { norm } from "./data";
 
-export type Perfil = "master" | "gerente" | "supervisor"; // gerente: vê as equipes dos supervisores dele
+export type Perfil = "master" | "gerente" | "supervisor" | "cobranca"; // gerente: vê as equipes dos supervisores dele; cobranca: todas as equipes, só nas telas de cobrança
 export type Usuario = {
   login: string;
   nome: string;
@@ -60,7 +60,7 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
       .map((r, i) => ({
         login: String(r[0] || "").trim().toLowerCase(),
         nome: String(r[1] || "").trim(),
-        perfil: (norm(r[2]) === "MASTER" ? "master" : norm(r[2]) === "GERENTE" ? "gerente" : "supervisor") as Perfil,
+        perfil: (norm(r[2]) === "MASTER" ? "master" : norm(r[2]) === "GERENTE" ? "gerente" : /COBRAN/.test(norm(r[2])) ? "cobranca" : "supervisor") as Perfil,
         supervisores: String(r[3] || "").split(/[;,]/).map(norm).filter(Boolean),
         senhaHash: String(r[4] || "").trim(),
         ativo: norm(r[5] || "SIM") !== "NAO",
@@ -119,7 +119,7 @@ export async function salvarUsuario(dados: {
   const linha = [
     dados.login,
     dados.nome,
-    dados.perfil === "master" ? "MASTER" : dados.perfil === "gerente" ? "GERENTE" : "SUPERVISOR",
+    dados.perfil === "master" ? "MASTER" : dados.perfil === "gerente" ? "GERENTE" : dados.perfil === "cobranca" ? "COBRANCA" : "SUPERVISOR",
     dados.supervisores.join(", "),
     senhaHash,
     dados.ativo ? "SIM" : "NAO",
@@ -190,6 +190,25 @@ export async function exigirSessao(): Promise<Sessao> {
   const s = await getSessao();
   if (!s) redirect("/login");
   if (s.trocarSenha) redirect("/senha");
+  return s;
+}
+
+// telas de cada perfil (master vê todas; gerente e supervisor, todas menos Controle de Relatórios e Acessos)
+export type Tela = "pagamentos" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "conferencia" | "acessos";
+const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "conferencia"];
+export function podeVer(s: Sessao, t: Tela) {
+  if (s.perfil === "master") return true;
+  if (s.perfil === "cobranca") return TELAS_COBRANCA.includes(t);
+  return t !== "conferencia" && t !== "acessos";
+}
+export const inicio = (s: Sessao) => (s.perfil === "cobranca" ? "/confirmacao" : "/");
+export const nomePerfil = (p: Perfil) =>
+  p === "master" ? "Master" : p === "gerente" ? "Gerente" : p === "cobranca" ? "Gerente de cobrança" : "Supervisor";
+
+/** Exige login e acesso à tela; quem não tem vai para a tela inicial do seu perfil. */
+export async function exigirTela(t: Tela): Promise<Sessao> {
+  const s = await exigirSessao();
+  if (!podeVer(s, t)) redirect(inicio(s));
   return s;
 }
 
