@@ -10,7 +10,7 @@ async function sair() {
   redirect("/login");
 }
 
-export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel" | "producao" | "andamento" | "conferencia" | "usuarios" }) {
+export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "conferencia" | "usuarios" }) {
   return (
     <header className="topo">
       <div className="topo-in">
@@ -22,6 +22,8 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
         </Link>
         <nav>
           <Link href="/" className={ativo === "painel" ? "ativo" : ""}>Pagamentos</Link>
+          <Link href="/confirmacao" className={ativo === "confirmacao" ? "ativo" : ""}>Confirmação</Link>
+          <Link href="/inadimplencia" className={ativo === "inadimplencia" ? "ativo" : ""}>Inadimplência</Link>
           <Link href="/producao" className={ativo === "producao" ? "ativo" : ""}>Produção</Link>
           <Link href="/andamento" className={ativo === "andamento" ? "ativo" : ""}>Em andamento</Link>
           {sessao.perfil === "master" && (
