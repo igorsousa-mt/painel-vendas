@@ -194,7 +194,8 @@ export function inadNe(cs: Contrato150[], ref = mesReferencia()): ItemInad[] {
     const ultimoMes = mesDoPeriodo(m === 4 ? c.per4 : m === 3 ? c.per3 : m === 2 ? c.per2 : "") || somaMes(mv, m - 1);
     const faltam: number[] = [];
     for (let n = m + 1; n <= esperado; n++) faltam.push(n);
-    const situacao: Situacao = m >= 4 ? "completo" : m >= esperado ? "em_dia" : m === esperado - 1 ? "atencao" : "inadimplente";
+    // como no PIM: atrasado e sem nenhuma parcela no mês de referência nem no anterior = inadimplente
+    const situacao: Situacao = m >= 4 ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
     const travada = (faltam.includes(2) ? c.v2 : 0) + (faltam.includes(3) ? c.v3 : 0);
     out.push({
       id: "ne|" + c.contrato + "|" + c.codVendedor,
