@@ -1,0 +1,291 @@
+import Link from "next/link";
+import { exigirSessao } from "@/lib/auth";
+import { getDados } from "@/lib/data";
+import { daEquipe, filtrarPeriodo } from "@/lib/consulta";
+import { montarConfirmacoes, STATUS_CONF, mesReferencia, somaMes, hoje, type StatusConf, type Confirmacao } from "@/lib/cobranca";
+import { brl, brlCurto, int, dataBR, mesBR, titulo } from "@/lib/formato";
+import Topo from "@/components/Topo";
+import FiltrosForm from "@/components/FiltrosForm";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const POR_PAGINA = 50;
+const ORDEM: StatusConf[] = ["pago", "programado", "a_programar", "aguardando", "nao_entrou"];
+
+function Selo({ s }: { s: StatusConf }) {
+  const st = STATUS_CONF[s];
+  return (
+    <span className={`selo c-${st.cor}`} title={st.ajuda}>
+      <i className={`dot d-${st.cor}`} />
+      {st.label}
+    </span>
+  );
+}
+
+export default async function Confirmacoes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sessao = await exigirSessao();
+  const sp = await searchParams;
+  const dados = await getDados();
+  const master = sessao.perfil === "master";
+  const todas = daEquipe(montarConfirmacoes(dados.contratos150), sessao);
+
+  const mesAtual = hoje().slice(0, 7);
+  const f = {
+    periodo: sp.periodo || mesAtual,
+    supervisor: sp.supervisor || "",
+    vendedor: sp.vendedor || "",
+    status: (sp.status && sp.status in STATUS_CONF ? sp.status : "") as StatusConf | "",
+    q: (sp.q || "").trim(),
+    pagina: Math.max(1, Number(sp.pagina) || 1),
+  };
+  const link = (muda: Record<string, string | number>) => {
+    const m: Record<string, string> = { periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q };
+    for (const [k, v] of Object.entries(muda)) m[k] = String(v);
+    const p = new URLSearchParams(Object.entries(m).filter(([k, v]) => v && !(k === "pagina" && v === "1")));
+    return `/confirmacao${p.size ? `?${p}` : ""}`;
+  };
+
+  const filtrar = (ls: Confirmacao[], ignorar: string[] = []) => {
+    let r = ignorar.includes("periodo") ? ls : filtrarPeriodo(ls, f.periodo);
+    if (!ignorar.includes("supervisor") && f.supervisor) r = r.filter((c) => c.supervisor === f.supervisor);
+    if (!ignorar.includes("vendedor") && f.vendedor) r = r.filter((c) => c.vendedor === f.vendedor);
+    if (!ignorar.includes("q") && f.q) {
+      const q = f.q.toUpperCase();
+      r = r.filter((c) => c.cliente.toUpperCase().includes(q) || c.contrato.toUpperCase().includes(q) || c.vendedor.toUpperCase().includes(q));
+    }
+    return r;
+  };
+
+  const meses = [...new Set(todas.map((c) => c.mes).filter(Boolean))].sort().reverse();
+  if (!meses.includes(mesAtual)) meses.unshift(mesAtual);
+  const periodos = [
+    ...meses.slice(0, 18).map((m) => ({ valor: m, rotulo: m === mesAtual ? `Este mês (${mesBR(m)})` : mesBR(m) })),
+    { valor: "3m", rotulo: "Últimos 3 meses" },
+    { valor: "6m", rotulo: "Últimos 6 meses" },
+    { valor: "12m", rotulo: "Últimos 12 meses" },
+    { valor: "todos", rotulo: "Todo o histórico" },
+  ];
+  const supervisoresLista = [...new Set(todas.map((c) => c.supervisor).filter(Boolean))].sort();
+  const mostrarSup = master || supervisoresLista.length > 1;
+  const todosVend = [...new Set(filtrar(todas, ["vendedor", "q"]).map((c) => c.vendedor).filter(Boolean))].sort();
+  const vendedores = todosVend.length > 300 && !f.supervisor && !f.vendedor ? [] : todosVend;
+
+  const semStatus = filtrar(todas);
+  const por = Object.fromEntries(ORDEM.map((k) => [k, { qtd: 0, valor: 0 }])) as Record<StatusConf, { qtd: number; valor: number }>;
+  for (const c of semStatus) {
+    por[c.status].qtd++;
+    por[c.status].valor += c.valor;
+  }
+  const total = semStatus.reduce((a, c) => a + c.valor, 0);
+  const pctPago = total ? (por.pago.valor / total) * 100 : 0;
+  const hj = hoje();
+  const proximo = semStatus.filter((c) => c.status === "programado" && c.dataPgto >= hj).reduce((m, c) => (!m || c.dataPgto < m ? c.dataPgto : m), "");
+
+  // ordem: programados primeiro (pela data), depois os demais pela data mais recente
+  const lista = (f.status ? semStatus.filter((c) => c.status === f.status) : semStatus).sort(
+    (a, b) => (b.dataPgto || b.mesCliente).localeCompare(a.dataPgto || a.mesCliente) || a.cliente.localeCompare(b.cliente),
+  );
+  const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
+  const pagina = Math.min(f.pagina, totalPaginas);
+  const itens = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+
+  // ranking
+  const agruparPorSup = mostrarSup && !f.supervisor && !f.vendedor;
+  const rk = new Map<string, { nome: string; sup: string; qtd: number; valor: number; pago: number; prog: number; nao: number }>();
+  for (const c of semStatus) {
+    const k = agruparPorSup ? c.supervisor : c.vendedor;
+    const x = rk.get(k) || rk.set(k, { nome: k, sup: c.supervisor, qtd: 0, valor: 0, pago: 0, prog: 0, nao: 0 }).get(k)!;
+    x.qtd++;
+    x.valor += c.valor;
+    if (c.status === "pago") x.pago += c.valor;
+    if (c.status === "programado" || c.status === "a_programar") x.prog += c.valor;
+    if (c.status === "nao_entrou") x.nao++;
+  }
+  const rank = f.vendedor ? [] : [...rk.values()].sort((a, b) => b.valor - a.valor);
+
+  return (
+    <>
+      <Topo sessao={sessao} ativo="confirmacao" />
+      <main>
+        {dados.erros.map((e) => <div key={e} className="aviso erro">{e}</div>)}
+        <div className="secao-titulo" style={{ marginTop: 0 }}>
+          <h2>Pagamentos de confirmação</h2>
+          <span className="muted small">
+            Comissão de 50% da 2ª e 3ª parcela do Individual (aba Pgtos 150%). Só sai depois que a parcela do cliente entra.
+          </span>
+        </div>
+
+        <div className="card card-pad">
+          <FiltrosForm
+            rota="/confirmacao"
+            manter={[]}
+            periodos={periodos}
+            supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
+            vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
+            status={ORDEM.map((k) => ({ valor: k, rotulo: STATUS_CONF[k].label }))}
+            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
+          />
+          <p className="muted small" style={{ margin: "8px 2px 0" }}>
+            O período é o mês do pagamento ao vendedor. Quando ainda não tem data, vale o mês em que a parcela do cliente entrou ou deveria entrar.
+          </p>
+        </div>
+
+        <div className="kpis">
+          <div className="card kpi">
+            <div className="rot">Parcelas de confirmação</div>
+            <div className="val num">{int(semStatus.length)}</div>
+            <div className="sub">{int(new Set(semStatus.map((c) => c.vendedor)).size)} vendedores · {brl(total)}</div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">Pago</div>
+            <div className="val num" style={{ color: "var(--verde)" }}>{brlCurto(por.pago.valor)}</div>
+            <div className="barra"><i style={{ width: `${pctPago}%`, background: "var(--verde)" }} /></div>
+            <div className="sub">{int(por.pago.qtd)} parcelas · {pctPago.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% do total</div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">Programado · a programar</div>
+            <div className="val num" style={{ color: "var(--azul)" }}>{brlCurto(por.programado.valor + por.a_programar.valor)}</div>
+            <div className="sub">
+              {int(por.programado.qtd + por.a_programar.qtd)} parcelas{proximo ? ` · próximo ${dataBR(proximo).slice(0, 5)}` : ""}
+            </div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">Parcela do cliente não entrou</div>
+            <div className="val num" style={{ color: por.nao_entrou.qtd ? "var(--vermelho)" : undefined }}>{brlCurto(por.nao_entrou.valor)}</div>
+            <div className="sub">{int(por.nao_entrou.qtd)} parcelas · {int(por.aguardando.qtd)} ainda no prazo</div>
+          </div>
+        </div>
+
+        <div className="status-grid">
+          {ORDEM.map((k) => {
+            const st = STATUS_CONF[k];
+            const ativo = f.status === k;
+            return (
+              <Link key={k} href={link({ status: ativo ? "" : k })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
+                <div className="t"><i className={`dot d-${st.cor}`} />{st.label}</div>
+                <div className="n num">{int(por[k].qtd)}</div>
+                <div className="v num">{brl(por[k].valor)}</div>
+              </Link>
+            );
+          })}
+        </div>
+
+        {rank.length > 0 && (
+          <>
+            <div className="secao-titulo">
+              <h2>{agruparPorSup ? "Por supervisor" : "Por vendedor"}</h2>
+              <span className="muted small">{agruparPorSup ? "clique para ver a equipe" : "clique para ver as parcelas do vendedor"}</span>
+            </div>
+            <div className="card tabela-wrap">
+              <table className="cartoes">
+                <thead>
+                  <tr>
+                    <th>{agruparPorSup ? "Supervisor" : "Vendedor"}</th>
+                    <th className="r">Parcelas</th>
+                    <th className="r">Comissão</th>
+                    <th className="r">Pago</th>
+                    <th className="r">Programado</th>
+                    <th className="r">Não entrou</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rank.slice(0, 100).map((r) => (
+                    <tr key={r.nome}>
+                      <td className="lead">
+                        <Link className="nome" href={agruparPorSup ? link({ supervisor: r.nome, vendedor: "" }) : link({ vendedor: r.nome })}>
+                          {titulo(r.nome || "(sem nome)")}
+                        </Link>
+                        {!agruparPorSup && mostrarSup && !f.supervisor && <div className="muted small">{titulo(r.sup)}</div>}
+                      </td>
+                      <td className="r num" data-r="Parcelas">{int(r.qtd)}</td>
+                      <td className="r num" data-r="Comissão">{brl(r.valor)}</td>
+                      <td className="r num" data-r="Pago">{brl(r.pago)}</td>
+                      <td className="r num" data-r="Programado">{brl(r.prog)}</td>
+                      <td className="r num" data-r="Não entrou" style={{ color: r.nao ? "var(--vermelho)" : undefined }}>{int(r.nao)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <div className="secao-titulo">
+          <h2>Parcelas{f.vendedor ? ` · ${titulo(f.vendedor)}` : ""}</h2>
+          <span className="muted small">{int(lista.length)} encontradas</span>
+        </div>
+        <div className="card">
+          {itens.length === 0 ? (
+            <div className="vazio">Nenhuma parcela de confirmação com esses filtros.</div>
+          ) : (
+            <div className="tabela-wrap">
+              <table className="cartoes">
+                <thead>
+                  <tr>
+                    <th>Pagamento</th>
+                    <th>Cliente / contrato</th>
+                    <th>Vendedor</th>
+                    <th>Parcela</th>
+                    <th className="r">Comissão</th>
+                    <th>Status</th>
+                    <th>Parcela do cliente</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {itens.map((c) => (
+                    <tr key={c.id}>
+                      <td className="num" data-r="Pagamento">
+                        {c.dataPgto ? (c.status === "pago" ? dataBR(c.dataPgto) : <span className="previsto">previsto {dataBR(c.dataPgto)}</span>) : "—"}
+                      </td>
+                      <td className="lead">
+                        <div className="nome">{titulo(c.cliente || "—")}</div>
+                        <div className="muted small">{c.contrato} · venda {dataBR(c.dataVenda)}</div>
+                      </td>
+                      <td data-r="Vendedor">
+                        {titulo(c.vendedor)}
+                        {mostrarSup && <div className="muted small so-pc">{titulo(c.supervisor)}</div>}
+                      </td>
+                      <td data-r="Parcela"><span className="tag">{c.parcela}ª</span></td>
+                      <td className="r num" data-r="Comissão">{brl(c.valor)}</td>
+                      <td data-r="Status"><Selo s={c.status} /></td>
+                      <td data-r="Parcela do cliente" className="small">
+                        {c.periodo ? titulo(c.periodo) : <span className="muted">prevista {mesBR(c.mesCliente)}</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {totalPaginas > 1 && (
+            <div className="paginacao">
+              <span className="muted">Página {pagina} de {totalPaginas}</span>
+              <div className="bts">
+                {pagina > 1 ? <Link href={link({ pagina: pagina - 1 })}>‹ Anterior</Link> : <span className="desab">‹ Anterior</span>}
+                {pagina < totalPaginas ? <Link href={link({ pagina: pagina + 1 })}>Próxima ›</Link> : <span className="desab">Próxima ›</span>}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="card card-pad" style={{ marginTop: 16 }}>
+          <h3 style={{ margin: "0 0 6px" }}>Como funciona</h3>
+          <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+            <li>Quem vende com <b>50%</b> recebe metade da 1ª parcela na venda e mais 50% na 2ª e na 3ª, quando a parcela do cliente entra (por isso “150%”). Quem recebe 100% na 1ª não aparece aqui.</li>
+            <li><b>Pago</b>: Status da parcela = Realizada. <b>Programado</b>: a parcela do cliente entrou e já tem data de pagamento (DT. PGTO). <b>A programar</b>: entrou, mas ainda sem data.</li>
+            <li><b>Aguardando cliente</b>: a parcela ainda não entrou, mas está no prazo. <b>Não entrou</b>: deveria ter entrado até {mesBR(somaMes(mesReferencia(), -1))} e não entrou (veja a tela de Inadimplência).</li>
+            <li>Contratos com venda a partir de jan/2024.</li>
+          </ul>
+        </div>
+
+        <div className="rodape-info">
+          <span>
+            Atualizado às {dados.atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} de{" "}
+            {dados.atualizadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+          </span>
+        </div>
+      </main>
+    </>
+  );
+}
