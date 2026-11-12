@@ -334,7 +334,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
         <div className="card card-pad" style={{ marginTop: 16 }}>
           <h3 style={{ margin: "0 0 6px" }}>Como funciona</h3>
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-            <li>Os números vêm do portal da Hapvida, de todas as praças, e são atualizados de madrugada e às 13h.</li>
+            <li>Os números vêm do portal da Hapvida, de todas as praças, e são atualizados às 7h, 12h e 15h.</li>
             <li>
               <b>% de confirmação</b> = vidas confirmadas ÷ vidas vendidas. Na competência de um mês, a 2ª parcela é das vendas de 2 meses antes e a 3ª das vendas de 3 meses antes.
             </li>
@@ -345,7 +345,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
         <div className="rodape-info">
           <span>
             {coleta?.em
-              ? "Atualizado em " + new Date(coleta.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · atualiza de madrugada e às 13h"
+              ? "Atualizado em " + new Date(coleta.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · atualiza às 7h, 12h e 15h"
               : ""}
           </span>
         </div>
