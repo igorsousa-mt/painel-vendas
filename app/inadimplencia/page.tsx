@@ -1,0 +1,397 @@
+import Link from "next/link";
+import { exigirSessao } from "@/lib/auth";
+import { getDados } from "@/lib/data";
+import { daEquipe, filtrarPeriodo } from "@/lib/consulta";
+import {
+  inadNe, inadPim, inadPericia, inadVitalicio, mesReferencia, somaMes, hoje,
+  SITUACAO, BASES, type Situacao, type BaseInad, type ItemInad,
+} from "@/lib/cobranca";
+import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
+import Topo from "@/components/Topo";
+import FiltrosForm from "@/components/FiltrosForm";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const POR_PAGINA = 50;
+const ORDEM: Situacao[] = ["inadimplente", "atencao", "em_dia", "completo"];
+const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+const corPct = (v: number) => (v >= 0.25 ? "var(--vermelho)" : v >= 0.12 ? "var(--amarelo)" : "var(--verde)");
+
+// cálculo pesado: guarda por base de dados (troca a cada atualização das planilhas)
+let memo: { ref: unknown; mes: string; itens: Record<BaseInad, ItemInad[]> } | null = null;
+
+function Selo({ s }: { s: Situacao }) {
+  const st = SITUACAO[s];
+  return (
+    <span className={`selo c-${st.cor}`} title={st.ajuda}>
+      <i className={`dot d-${st.cor}`} />
+      {st.label}
+    </span>
+  );
+}
+
+type Linha = { nome: string; sup: string; aval: number; inad: number; aten: number; aberto: number; recebido: number };
+function agrupar(ls: ItemInad[], chave: (i: ItemInad) => string) {
+  const m = new Map<string, Linha>();
+  for (const i of ls) {
+    const k = chave(i);
+    const x = m.get(k) || m.set(k, { nome: k, sup: i.supervisor, aval: 0, inad: 0, aten: 0, aberto: 0, recebido: 0 }).get(k)!;
+    if (i.avaliado) {
+      x.aval++;
+      if (i.situacao === "inadimplente") x.inad++;
+    }
+    if (i.situacao === "atencao") x.aten++;
+    x.aberto += i.emAberto;
+    x.recebido += i.recebido;
+  }
+  return [...m.values()];
+}
+
+export default async function Inadimplencia({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sessao = await exigirSessao();
+  const sp = await searchParams;
+  const dados = await getDados();
+  const master = sessao.perfil === "master";
+  const ref = mesReferencia();
+
+  if (!memo || memo.ref !== dados || memo.mes !== ref) {
+    memo = {
+      ref: dados,
+      mes: ref,
+      itens: {
+        ne: inadNe(dados.contratos150, ref),
+        pim: inadPim(dados.pimInfo, ref),
+        pericia: inadPericia(dados.periciaInfo, ref),
+        vitalicio: inadVitalicio(dados.pimInfo, dados.lancamentos.filter((l) => l.fonte === "vit_pim"), ref),
+      },
+    };
+  }
+  // supervisor e gerente não veem o vitalício
+  const bases = (Object.keys(BASES) as BaseInad[]).filter((b) => master || b !== "vitalicio");
+  const meus = Object.fromEntries(bases.map((b) => [b, daEquipe(memo!.itens[b], sessao)])) as Record<BaseInad, ItemInad[]>;
+  const comDados = bases.filter((b) => meus[b].length);
+  const base: BaseInad = sp.base && bases.includes(sp.base as BaseInad) ? (sp.base as BaseInad) : comDados[0] || "ne";
+  const todos = meus[base] || [];
+  const B = BASES[base];
+
+  const f = {
+    periodo: sp.periodo || "12m",
+    supervisor: sp.supervisor || "",
+    vendedor: sp.vendedor || "",
+    status: (sp.status && sp.status in SITUACAO ? sp.status : "") as Situacao | "",
+    q: (sp.q || "").trim(),
+    pagina: Math.max(1, Number(sp.pagina) || 1),
+  };
+  const link = (muda: Record<string, string | number>) => {
+    const m: Record<string, string> = { base, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q };
+    for (const [k, v] of Object.entries(muda)) m[k] = String(v);
+    const p = new URLSearchParams(Object.entries(m).filter(([k, v]) => v && !(k === "pagina" && v === "1")));
+    return `/inadimplencia?${p}`;
+  };
+  const filtrar = (ls: ItemInad[], ignorar: string[] = []) => {
+    let r = ignorar.includes("periodo") ? ls : filtrarPeriodo(ls, f.periodo);
+    if (!ignorar.includes("supervisor") && f.supervisor) r = r.filter((i) => i.supervisor === f.supervisor);
+    if (!ignorar.includes("vendedor") && f.vendedor) r = r.filter((i) => i.vendedor === f.vendedor);
+    if (!ignorar.includes("q") && f.q) {
+      const q = f.q.toUpperCase();
+      r = r.filter((i) => i.cliente.toUpperCase().includes(q) || i.codigo.toUpperCase().includes(q) || i.vendedor.toUpperCase().includes(q));
+    }
+    return r;
+  };
+
+  const mesAtual = hoje().slice(0, 7);
+  const meses = [...new Set(todos.map((i) => i.mes).filter(Boolean))].sort().reverse();
+  const periodos = [
+    { valor: "12m", rotulo: "Entrada nos últimos 12 meses" },
+    { valor: "6m", rotulo: "Entrada nos últimos 6 meses" },
+    { valor: "3m", rotulo: "Entrada nos últimos 3 meses" },
+    { valor: "todos", rotulo: "Todo o histórico" },
+    ...meses.slice(0, 24).map((m) => ({ valor: m, rotulo: `Entrada em ${mesBR(m)}${m === mesAtual ? " (este mês)" : ""}` })),
+  ];
+  const supervisoresLista = [...new Set(todos.map((i) => i.supervisor).filter(Boolean))].sort();
+  const mostrarSup = master || supervisoresLista.length > 1;
+  const todosVend = [...new Set(filtrar(todos, ["vendedor", "q"]).map((i) => i.vendedor).filter(Boolean))].sort();
+  const vendedores = todosVend.length > 300 && !f.supervisor && !f.vendedor ? [] : todosVend;
+
+  const doFiltro = filtrar(todos);
+  const avaliados = doFiltro.filter((i) => i.avaliado);
+  const inad = avaliados.filter((i) => i.situacao === "inadimplente");
+  const taxa = avaliados.length ? inad.length / avaliados.length : 0;
+  const por = Object.fromEntries(ORDEM.map((k) => [k, { qtd: 0, aberto: 0 }])) as Record<Situacao, { qtd: number; aberto: number }>;
+  for (const i of doFiltro) {
+    por[i.situacao].qtd++;
+    por[i.situacao].aberto += i.emAberto;
+  }
+  const emAberto = por.inadimplente.aberto + por.atencao.aberto;
+  const so1 = doFiltro.filter((i) => i.situacao === "inadimplente" && i.ultima === 1).length;
+  const travada = doFiltro.reduce((a, i) => a + i.comissaoTravada, 0);
+
+  // lista: sem filtro de situação, mostra só inadimplentes e atenção
+  const lista = (f.status ? doFiltro.filter((i) => i.situacao === f.status) : doFiltro.filter((i) => i.situacao === "inadimplente" || i.situacao === "atencao"))
+    .sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao) || b.emAberto - a.emAberto);
+  const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
+  const pagina = Math.min(f.pagina, totalPaginas);
+  const itens = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+
+  const agruparPorSup = mostrarSup && !f.supervisor && !f.vendedor;
+  const rank = f.vendedor
+    ? []
+    : agrupar(doFiltro, (i) => (agruparPorSup ? i.supervisor : i.vendedor))
+        .filter((r) => r.aval || r.aten)
+        .sort((a, b) => b.aberto - a.aberto || b.inad - a.inad);
+
+  // por mês de entrada
+  const porMes = agrupar(avaliados, (i) => i.mes).sort((a, b) => a.nome.localeCompare(b.nome)).slice(-18);
+  const maxPct = Math.max(0.1, ...porMes.map((m) => (m.aval ? m.inad / m.aval : 0)));
+
+  const vit = base === "vitalicio";
+  const rotAberto = base === "ne" ? "Mensalidades em aberto" : vit ? "Vitalício perdido por mês" : "Deixou de receber";
+  const subAberto =
+    base === "ne"
+      ? "valor das parcelas do cliente que não entraram"
+      : vit
+        ? "4% da parcela de cada empresa sem vitalício"
+        : "comissão da empresa nas parcelas que não entraram";
+
+  return (
+    <>
+      <Topo sessao={sessao} ativo="inadimplencia" />
+      <main>
+        {dados.erros.map((e) => <div key={e} className="aviso erro">{e}</div>)}
+
+        <div className="fontes">
+          {bases.filter((b) => meus[b].length || b === base).map((b) => (
+            <Link key={b} href={`/inadimplencia?base=${b}`} className={b === base ? "ativo" : ""} title={BASES[b].label}>
+              {BASES[b].curto}
+            </Link>
+          ))}
+        </div>
+
+        <div className="secao-titulo" style={{ marginTop: 0 }}>
+          <h2>Inadimplência · {B.curto}</h2>
+          <span className="muted small">referência {mesBR(ref)} (último mês fechado) · {B.label}</span>
+        </div>
+
+        <div className="card card-pad">
+          <FiltrosForm
+            rota="/inadimplencia"
+            manter={["base"]}
+            rotuloStatus="Situação"
+            periodos={periodos}
+            supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
+            vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
+            status={ORDEM.map((k) => ({ valor: k, rotulo: SITUACAO[k].label }))}
+            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
+          />
+        </div>
+
+        <div className="kpis">
+          <div className="card kpi">
+            <div className="rot">Taxa de inadimplência</div>
+            <div className="val num" style={{ color: corPct(taxa) }}>{pct(taxa)}</div>
+            <div className="sub">
+              {int(inad.length)} de {int(avaliados.length)} {B.unidade}
+              {vit ? " que já deveriam estar no vitalício" : ` com entrada até ${mesBR(somaMes(ref, -2))}`}
+            </div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">{rotAberto}</div>
+            <div className="val num" style={{ color: emAberto ? "var(--vermelho)" : undefined }}>{brlCurto(emAberto)}</div>
+            <div className="sub">{subAberto}</div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">{vit ? "Sem vitalício lançado" : "Pararam na 1ª parcela"}</div>
+            <div className="val num">{int(vit ? por.inadimplente.qtd : so1)}</div>
+            <div className="sub">{vit ? `nada em ${mesBR(somaMes(ref, -1))} nem em ${mesBR(ref)}` : "pagaram só a 1ª e nada depois"}</div>
+          </div>
+          <div className="card kpi">
+            <div className="rot">{base === "ne" ? "Em atenção · comissão travada" : "Em atenção"}</div>
+            <div className="val num" style={{ color: "var(--amarelo)" }}>{int(por.atencao.qtd)}</div>
+            <div className="sub">
+              {base === "ne" ? `${brl(travada)} de 2ª/3ª do vendedor que não sai` : `falta só a parcela de ${mesBR(ref)}`}
+            </div>
+          </div>
+        </div>
+
+        <div className="status-grid">
+          {ORDEM.filter((k) => !vit || k !== "completo").map((k) => {
+            const st = SITUACAO[k];
+            const ativo = f.status === k;
+            return (
+              <Link key={k} href={link({ status: ativo ? "" : k })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
+                <div className="t"><i className={`dot d-${st.cor}`} />{st.label}</div>
+                <div className="n num">{int(por[k].qtd)}</div>
+                <div className="v num">{por[k].aberto ? brl(por[k].aberto) : B.unidade}</div>
+              </Link>
+            );
+          })}
+        </div>
+
+        {rank.length > 0 && (
+          <>
+            <div className="secao-titulo">
+              <h2>{agruparPorSup ? "Por supervisor" : "Por vendedor"}</h2>
+              <span className="muted small">{agruparPorSup ? "clique para ver a equipe" : "clique para ver os clientes do vendedor"}</span>
+            </div>
+            <div className="card tabela-wrap">
+              <table className="cartoes">
+                <thead>
+                  <tr>
+                    <th>{agruparPorSup ? "Supervisor" : "Vendedor"}</th>
+                    <th className="r">Avaliados</th>
+                    <th className="r">Inadimpl.</th>
+                    <th className="r">% inadimpl.</th>
+                    <th className="r">Atenção</th>
+                    <th className="r">{base === "ne" ? "Em aberto" : vit ? "Por mês" : "Deixou de receber"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rank.slice(0, 100).map((r) => {
+                    const p = r.aval ? r.inad / r.aval : 0;
+                    return (
+                      <tr key={r.nome}>
+                        <td className="lead">
+                          <Link className="nome" href={agruparPorSup ? link({ supervisor: r.nome, vendedor: "" }) : link({ vendedor: r.nome })}>
+                            {titulo(r.nome || "(sem nome)")}
+                          </Link>
+                          {!agruparPorSup && mostrarSup && !f.supervisor && <div className="muted small">{titulo(r.sup)}</div>}
+                        </td>
+                        <td className="r num" data-r="Avaliados">{int(r.aval)}</td>
+                        <td className="r num" data-r="Inadimpl.">{int(r.inad)}</td>
+                        <td className="r num" data-r="% inadimpl." style={{ color: r.aval ? corPct(p) : undefined, fontWeight: 600 }}>{r.aval ? pct(p) : "—"}</td>
+                        <td className="r num" data-r="Atenção">{int(r.aten)}</td>
+                        <td className="r num" data-r="Em aberto">{brl(r.aberto)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {porMes.length > 1 && !vit && (
+          <>
+            <div className="secao-titulo">
+              <h2>Por mês de entrada</h2>
+              <span className="muted small">% dos {B.unidade} de cada mês que ficaram inadimplentes</span>
+            </div>
+            <div className="card card-pad">
+              {porMes.map((m) => {
+                const p = m.aval ? m.inad / m.aval : 0;
+                return (
+                  <div key={m.nome} style={{ display: "grid", gridTemplateColumns: "70px 1fr 120px", gap: 10, alignItems: "center", margin: "4px 0" }}>
+                    <span className="small num">{mesBR(m.nome)}</span>
+                    <span className="barra" style={{ margin: 0 }}><i style={{ width: `${(p / maxPct) * 100}%`, background: corPct(p) }} /></span>
+                    <span className="small num r" style={{ textAlign: "right" }}>{pct(p)} · {int(m.inad)}/{int(m.aval)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        <div className="secao-titulo">
+          <h2>{f.status ? SITUACAO[f.status].label : "Inadimplentes e em atenção"}{f.vendedor ? ` · ${titulo(f.vendedor)}` : ""}</h2>
+          <span className="muted small">{int(lista.length)} {B.unidade}</span>
+        </div>
+        <div className="card">
+          {itens.length === 0 ? (
+            <div className="vazio">Nenhum cliente com esses filtros.</div>
+          ) : (
+            <div className="tabela-wrap">
+              <table className="cartoes">
+                <thead>
+                  <tr>
+                    <th>{base === "ne" ? "Cliente / contrato" : base === "pericia" ? "Cliente / CD usuário" : "Empresa / código"}</th>
+                    <th>Vendedor</th>
+                    <th>Entrada</th>
+                    <th>Última parcela</th>
+                    <th>Faltando</th>
+                    <th className="r">{base === "ne" ? "Mensalidade" : "Parcela"}</th>
+                    <th className="r">{base === "ne" ? "Em aberto" : vit ? "Por mês" : "Deixou de receber"}</th>
+                    <th>Situação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {itens.map((i) => (
+                    <tr key={i.id}>
+                      <td className="lead">
+                        <div className="nome">{titulo(i.cliente || "—")}</div>
+                        <div className="muted small">
+                          {i.codigo}
+                          {i.regra ? ` · ${i.regra}` : ""}
+                        </div>
+                      </td>
+                      <td data-r="Vendedor">
+                        {titulo(i.vendedor)}
+                        {mostrarSup && <div className="muted small so-pc">{titulo(i.supervisor)}</div>}
+                      </td>
+                      <td className="num" data-r="Entrada">{mesBR(i.entrada)}</td>
+                      <td className="num" data-r="Última parcela">{i.ultima}ª · {i.ultimoMes ? mesBR(i.ultimoMes) : "—"}</td>
+                      <td data-r="Faltando">{i.faltando || "—"}</td>
+                      <td className="r num" data-r="Parcela">{brl(i.valorParcela)}</td>
+                      <td className="r num" data-r="Em aberto">{brl(i.emAberto)}</td>
+                      <td data-r="Situação"><Selo s={i.situacao} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {totalPaginas > 1 && (
+            <div className="paginacao">
+              <span className="muted">Página {pagina} de {totalPaginas}</span>
+              <div className="bts">
+                {pagina > 1 ? <Link href={link({ pagina: pagina - 1 })}>‹ Anterior</Link> : <span className="desab">‹ Anterior</span>}
+                {pagina < totalPaginas ? <Link href={link({ pagina: pagina + 1 })}>Próxima ›</Link> : <span className="desab">Próxima ›</span>}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="card card-pad" style={{ marginTop: 16 }}>
+          <h3 style={{ margin: "0 0 6px" }}>Como foi calculado</h3>
+          <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+            <li>
+              <b>Referência</b>: {mesBR(ref)}, o último mês fechado. A parcela de cada mês vence um mês depois da anterior (a 2ª no mês seguinte à entrada, e assim por diante).
+              <b> Inadimplente</b>: uma parcela que venceu até {mesBR(somaMes(ref, -1))} não entrou. <b>Atenção</b>: falta só a de {mesBR(ref)}, que pode ser atraso de lançamento.
+              A taxa usa só quem entrou até {mesBR(somaMes(ref, -2))}.
+            </li>
+            {base === "ne" && (
+              <li>
+                <b>Individual NE</b>: cada contrato da aba Pgtos 150% (venda a partir de jan/2024). Olha a 2ª, 3ª e 4ª parcela do cliente (colunas 2ª, 3ª e 4ª PARCELA).
+                <b> Em aberto</b>: mensalidade × parcelas que não entraram. <b>Comissão travada</b>: 2ª/3ª do vendedor de 50% que não sai enquanto a parcela não entrar.
+              </li>
+            )}
+            {base === "pim" && (
+              <li>
+                <b>PIM SP</b>: cada CD EMPRESA da aba PIM 2025/26. Regra: 1ª, 2ª e 3ª 100%, 4ª 50%. Inadimplente quando parou antes da 4ª e não entrou nada em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}.
+                <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou. Empresas sem a 1ª (sem adesão) ficam de fora.
+              </li>
+            )}
+            {base === "pericia" && (
+              <li>
+                <b>Perícia SP</b>: cada CD USUÁRIO da aba PERICIA 2025/26. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%; da 4ª em diante é vitalício e não entra.
+                <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou.
+              </li>
+            )}
+            {vit && (
+              <li>
+                <b>Vitalício PIM</b> (só master): empresas que pagaram as 4 parcelas e já deveriam estar no vitalício, mas não têm lançamento na aba VITALICIO PIM em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}. Perdido por mês: 4% da parcela.
+              </li>
+            )}
+          </ul>
+        </div>
+
+        <div className="rodape-info">
+          <span>
+            Atualizado às {dados.atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} de{" "}
+            {dados.atualizadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+          </span>
+        </div>
+      </main>
+    </>
+  );
+}
