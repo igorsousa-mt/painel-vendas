@@ -6,9 +6,12 @@ import { parseNum } from "./data";
 
 export const ABA_CONTR = "Hapvida Contratos";
 export const ABA_PARC = "Hapvida Parcelas";
+export const ABA_CONF = "Hapvida Confirmacao";
+export const ABA_METAS = "Metas Confirmacao";
 const ABA_META = "Hapvida Coleta";
 const CAB_CONTR = ["Praça", "Nome praça", "Cod. vendedor", "Contrato", "Dt. cadastro", "Usuário", "Situação", "Valor", "Vencimento", "Valor 50%", "Vidas"];
 const CAB_PARC = ["Praça", "Nome praça", "Parcela", "Cod. vendedor", "Vendedor", "Usuário", "Cod. usuário", "Dt. cadastro", "Tipo", "Matrícula"];
+const CAB_CONF = ["Praça", "Nome praça", "Parcela", "Venda", "Competência", "Cod. vendedor", "Vendedor", "Usu. novos", "Usu. conf.", "Cont. conf.", "Ct(%)", "Us(%)"];
 
 export type ContratoHap = {
   praca: string;
@@ -23,6 +26,22 @@ export type ContratoHap = {
   vidas: number;
 };
 export type ParcelaHap = { praca: string; parcela: "2" | "3"; codVendedor: string; vendedor: string; usuario: string; codUsuario: string; contrato: string; dataCadastro: string };
+/** Índice de confirmação por vendedor (Relatório de Confirmação de Parcelas por Vendedor). */
+export type ConfVend = {
+  praca: string;
+  nomePraca: string;
+  parcela: "2" | "3";
+  venda: string; // yyyy-mm das vendas
+  competencia: string; // yyyy-mm em que a parcela é confirmada (venda + 2 ou + 3)
+  codVendedor: string;
+  vendedor: string;
+  novos: number; // Usu. Novos (vidas vendidas)
+  conf: number; // Usu. Conf. (vidas confirmadas)
+  contratos: number; // Cont. Conf.
+  ctPct: number;
+  usPct: number;
+};
+export type MetaConf = { supervisor: string; meta2: number; meta3: number };
 export type ColetaRel = { em: string; inicio: string; fim: string; pracas: { codigo: string; nome: string; ok: boolean; contratos?: number; parcelas?: number; erro?: string }[] };
 
 // datas do webhap vêm como dd/mm/aa
@@ -33,11 +52,11 @@ export function dataCurta(s: string) {
   return `${ano}-${m[2]}-${m[1]}`;
 }
 
-type Cache = { contratos: ContratoHap[]; parcelas: ParcelaHap[]; coleta: ColetaRel | null; em: number; erro?: string };
+type Cache = { contratos: ContratoHap[]; parcelas: ParcelaHap[]; confirmacao: ConfVend[]; metas: MetaConf[]; coleta: ColetaRel | null; em: number; erro?: string };
 let cache: Cache | null = null;
 
 export async function getRelatorios(forcar = false): Promise<Cache> {
-  if (isDemo || !config.acessosSheetId) return { contratos: [], parcelas: [], coleta: null, em: Date.now() };
+  if (isDemo || !config.acessosSheetId) return { contratos: [], parcelas: [], confirmacao: [], metas: [], coleta: null, em: Date.now() };
   if (cache && !forcar && Date.now() - cache.em < config.cacheMinutos * 60_000) return cache;
   try {
     const [c, p, meta] = await batchGet(config.acessosSheetId, [`'${ABA_CONTR}'!A2:K`, `'${ABA_PARC}'!A2:J`, `'${ABA_META}'!C1:D2`]);
@@ -71,16 +90,41 @@ export async function getRelatorios(forcar = false): Promise<Cache> {
     try {
       coleta = meta[1]?.[0] ? JSON.parse(meta[1][0]) : null;
     } catch {}
-    return (cache = { contratos, parcelas, coleta, em: Date.now() });
+    // índice de confirmação e metas (abas opcionais: podem ainda não existir)
+    let confirmacao: ConfVend[] = [];
+    let metas: MetaConf[] = [];
+    try {
+      const [cf, mt] = await batchGet(config.acessosSheetId, [`'${ABA_CONF}'!A2:L`, `'${ABA_METAS}'!A2:C`]);
+      confirmacao = cf
+        .filter((r) => r[5] && r[4])
+        .map((r) => ({
+          praca: String(r[0] || ""),
+          nomePraca: String(r[1] || ""),
+          parcela: (String(r[2]) === "3" ? "3" : "2") as "2" | "3",
+          venda: String(r[3] || ""),
+          competencia: String(r[4] || ""),
+          codVendedor: String(r[5] || "").trim(),
+          vendedor: String(r[6] || "").trim(),
+          novos: parseNum(String(r[7] || "")),
+          conf: parseNum(String(r[8] || "")),
+          contratos: parseNum(String(r[9] || "")),
+          ctPct: parseNum(String(r[10] || "")),
+          usPct: parseNum(String(r[11] || "")),
+        }));
+      metas = mt
+        .filter((r) => r[0])
+        .map((r) => ({ supervisor: String(r[0]).trim().toUpperCase(), meta2: parseNum(String(r[1] || "")), meta3: parseNum(String(r[2] || "")) }));
+    } catch {}
+    return (cache = { contratos, parcelas, confirmacao, metas, coleta, em: Date.now() });
   } catch (e) {
     console.error("Falha lendo relatórios Hapvida:", e);
     if (cache) return (cache = { ...cache, em: Date.now() - (config.cacheMinutos - 0.5) * 60_000 });
-    return { contratos: [], parcelas: [], coleta: null, em: Date.now(), erro: "Ainda não há relatórios da Hapvida (as abas são criadas na primeira coleta)." };
+    return { contratos: [], parcelas: [], confirmacao: [], metas: [], coleta: null, em: Date.now(), erro: "Ainda não há relatórios da Hapvida (as abas são criadas na primeira coleta)." };
   }
 }
 
 /** Grava o resultado do robô. Praças que falharam mantêm as linhas da coleta anterior. */
-export async function gravarRelatorios(d: { coletadoEm: string; inicio: string; fim: string; pracas: ColetaRel["pracas"]; contratos: string[][]; parcelas: string[][] }) {
+export async function gravarRelatorios(d: { coletadoEm: string; inicio: string; fim: string; pracas: ColetaRel["pracas"]; contratos: string[][]; parcelas: string[][]; confirmacao?: string[][] }) {
   const id = config.acessosSheetId;
   await garantirAba(id, ABA_CONTR);
   await garantirAba(id, ABA_PARC);
@@ -97,8 +141,20 @@ export async function gravarRelatorios(d: { coletadoEm: string; inicio: string; 
   await updateRange(id, `'${ABA_CONTR}'!A1`, [CAB_CONTR, ...fix(CAB_CONTR, d.contratos), ...mC]);
   await clearRange(id, `'${ABA_PARC}'!A:J`);
   await updateRange(id, `'${ABA_PARC}'!A1`, [CAB_PARC, ...fix(CAB_PARC, d.parcelas), ...mP]);
+  let nConf = 0;
+  if (Array.isArray(d.confirmacao)) {
+    await garantirAba(id, ABA_CONF);
+    let mF: string[][] = [];
+    if (falharam.size) {
+      const [f] = await batchGet(id, [`'${ABA_CONF}'!A2:L`]);
+      mF = f.filter((r) => falharam.has(String(r[0])));
+    }
+    await clearRange(id, `'${ABA_CONF}'!A:L`);
+    await updateRange(id, `'${ABA_CONF}'!A1`, [CAB_CONF, ...fix(CAB_CONF, d.confirmacao), ...mF]);
+    nConf = d.confirmacao.length;
+  }
   const coleta: ColetaRel = { em: d.coletadoEm, inicio: d.inicio, fim: d.fim, pracas: d.pracas };
   await updateRange(id, `'${ABA_META}'!C1:D2`, [["Relatórios (JSON)", "Atualizado em"], [JSON.stringify(coleta), new Date(d.coletadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })]]);
   cache = null;
-  return { contratos: d.contratos.length, parcelas: d.parcelas.length, mantidos: mC.length + mP.length };
+  return { contratos: d.contratos.length, parcelas: d.parcelas.length, confirmacao: nConf, mantidos: mC.length + mP.length };
 }
