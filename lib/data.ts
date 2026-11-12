@@ -4,6 +4,7 @@ import { getEstornos, type EstornoHap } from "./hapvidaEst";
 import { lerSnapshot, salvarSnapshot, emSegundoPlano } from "./snapshot";
 import { gerarDemo } from "./demo";
 import livro from "../data/livro.json";
+import { montarContrato150, type Contrato150 } from "./cobranca";
 
 // ======================= tipos =======================
 
@@ -402,7 +403,7 @@ export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancament
 // ======================= carga + cache =======================
 
 // pimInfo: aba PIM (só informação das notas, não é pagamento) — usada nas análises de repique / sem adesão
-type Cache = { lancamentos: Lancamento[]; pimInfo: Lancamento[]; atualizadoEm: Date; erros: string[]; tentarDepois?: number };
+type Cache = { lancamentos: Lancamento[]; pimInfo: Lancamento[]; periciaInfo: Lancamento[]; contratos150: Contrato150[]; atualizadoEm: Date; erros: string[]; tentarDepois?: number };
 let cache: Cache | null = null;
 
 // Apelidos de supervisor (aba "Apelidos" da planilha Acessos Painel):
@@ -527,16 +528,17 @@ async function lerAbasColunas(sheetId: string, specs: { aba: string; nomes: stri
 }
 
 const COL_PAGAMENTOS = ["Transferencia", "Data Status", "Supervisor", "Valor Vendedor", "Filial", "Auditoria", "Cod. Vendedor", "Vendedor", "Status", "Valor Contrato", "Data Solicitação", "Contrato", "Cliente", "Repique", "%", "Ref", "Vencimento"];
-const COL_PGTOS150 = ["Contrato", "Cod. Vendedor", "2ª PARCELA", "VALOR 2", "3ª PARCELA", "VALOR 3", "Status 2ª", "Status 3ª", "Data Venda", "CPF"];
+const COL_PGTOS150 = ["Contrato", "Cod. Vendedor", "2ª PARCELA", "VALOR 2", "3ª PARCELA", "VALOR 3", "Status 2ª", "Status 3ª", "Data Venda", "CPF",
+  "Cliente", "Vendedor", "Supervisor", "Filial", "Valor Contrato", "%", "DT. PGTO 1ª", "PERIODO 2", "DT. PGTO 2ª", "PERIODO 3", "DT. PGTO 3ª", "4ª PARCELA", "PERIODO 4"];
 const COL_NDI = ["VENDEDOR", "CD USUARIO", "STATUS DE PGTO", "STATUS PG", "VENCIMENTO", "VL COMISSAO", "VL PAGO", "EMPRESA", "NM USUARIO", "CD VENDEDOR", "SUPERVISOR", "FILIAL", "PARCELA", "%", "VL BASE", "DATA DE PGTO", "DT PG 8ª", "REPIQUE/USUARIO ANT."];
 const COL_ADT = ["SUPERVISOR", "VENDEDOR", "CD USUARIO", "NM USUARIO", "VL PAGO", "VL TOTAL", "50%", "REPIQUE", "DATA DE PGTO"];
 
 async function carregar(): Promise<Cache> {
-  if (isDemo) return { lancamentos: gerarDemo(), pimInfo: [], atualizadoEm: new Date(), erros: [] };
+  if (isDemo) return { lancamentos: gerarDemo(), pimInfo: [], periciaInfo: [], contratos150: [], atualizadoEm: new Date(), erros: [] };
   const erros: string[] = [];
   const v = config.vendasSheetId;
   const s = config.ndiSheetId;
-  const [mapaApelidos, est, [pag, p150], [pim, vpim, vind, apim, aind]] = await Promise.all([
+  const [mapaApelidos, est, [pag, p150], [pim, vpim, vind, apim, aind, per]] = await Promise.all([
     lerApelidos(),
     getEstornos().catch(() => ({ estornos: [] as EstornoHap[] })),
     lerAbasColunas(v, [
@@ -549,6 +551,7 @@ async function carregar(): Promise<Cache> {
       { aba: config.abaVitInd, nomes: COL_NDI },
       { aba: config.abaAdtPim, nomes: COL_ADT },
       { aba: config.abaAdtInd, nomes: COL_ADT },
+      { aba: config.abaPericia, nomes: COL_NDI },
     ], erros),
   ]);
   const lancamentos = [
@@ -567,26 +570,40 @@ async function carregar(): Promise<Cache> {
   // estornos que vêm direto do Portal de Comissão da Hapvida
   lancamentos.push(...montarEstornosHap(est.estornos, lancamentos, pimInfo, est.estornos.length ? await donosExtra(p150, lancamentos) : undefined));
   lancamentos.sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
-  for (const l of [...lancamentos, ...pimInfo]) l.supervisor = apelidar(l.supervisor);
-  return { lancamentos, pimInfo, atualizadoEm: new Date(), erros };
+  const periciaInfo = montarNdi(per, "ind_sp");
+  const contratos150 = montarContratos150(p150);
+  for (const l of [...lancamentos, ...pimInfo, ...periciaInfo, ...contratos150]) l.supervisor = apelidar(l.supervisor);
+  return { lancamentos, pimInfo, periciaInfo, contratos150, atualizadoEm: new Date(), erros };
+}
+
+/** Pgtos 150% inteira (a partir de 2024), para as telas de confirmação e inadimplência. */
+function montarContratos150(p150: string[][]): Contrato150[] {
+  if (p150.length < 2) return [];
+  const col = colunas(p150[0]);
+  const out: Contrato150[] = [];
+  for (const r of p150.slice(1)) {
+    const c = montarContrato150(col(r), parseNum, parseData, norm);
+    if (c && c.dataVenda >= "2024-01-01") out.push(c);
+  }
+  return out;
 }
 
 // ---- fotografia no Vercel Blob (servidor novo abre rápido, sem ler todas as planilhas) ----
-type SnapDados = { lancamentos: Lancamento[]; pimInfo: Lancamento[]; atualizadoEm: string };
+type SnapDados = { lancamentos: Lancamento[]; pimInfo: Lancamento[]; periciaInfo?: Lancamento[]; contratos150?: Contrato150[]; atualizadoEm: string };
 let iniciando: Promise<void> | null = null;
 async function iniciarDoSnapshot() {
   if (cache || isDemo) return;
   if (!iniciando)
     iniciando = (async () => {
       const s = await lerSnapshot<SnapDados>("dados");
-      if (s?.lancamentos?.length && !cache) cache = { lancamentos: s.lancamentos, pimInfo: s.pimInfo || [], atualizadoEm: new Date(s.atualizadoEm), erros: [] };
+      if (s?.lancamentos?.length && !cache) cache = { lancamentos: s.lancamentos, pimInfo: s.pimInfo || [], periciaInfo: s.periciaInfo || [], contratos150: s.contratos150 || [], atualizadoEm: new Date(s.atualizadoEm), erros: [] };
     })().finally(() => (iniciando = null));
   await iniciando;
 }
 /** Grava a fotografia dos dados atuais (usada pela atualização automática). */
 export async function salvarSnapshotDados() {
   if (cache && !cache.erros.length && cache.lancamentos.length)
-    await salvarSnapshot("dados", { lancamentos: cache.lancamentos, pimInfo: cache.pimInfo, atualizadoEm: cache.atualizadoEm.toISOString() } satisfies SnapDados);
+    await salvarSnapshot("dados", { lancamentos: cache.lancamentos, pimInfo: cache.pimInfo, periciaInfo: cache.periciaInfo, contratos150: cache.contratos150, atualizadoEm: cache.atualizadoEm.toISOString() } satisfies SnapDados);
 }
 
 export async function getDados(forcar = false): Promise<Cache> {
