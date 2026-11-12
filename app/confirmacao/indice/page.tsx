@@ -45,7 +45,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   for (const l of dados.lancamentos) if (l.codVendedor && !supPag.has(l.codVendedor)) supPag.set(l.codVendedor, l.supervisor);
   const supDe = (cod: string) => apelidar(prod.vend.get(cod)?.sup || supPag.get(cod) || "") || "SEM SUPERVISOR";
   const linhas = daEquipe(
-    rel.confirmacao.map((c) => ({ ...c, supervisor: supDe(c.codVendedor) })),
+    rel.confirmacao.filter((c) => c.tipo === "0").map((c) => ({ ...c, supervisor: supDe(c.codVendedor) })),
     sessao,
   );
 
