@@ -11,7 +11,7 @@ export const ABA_METAS = "Metas Confirmacao";
 const ABA_META = "Hapvida Coleta";
 const CAB_CONTR = ["Praça", "Nome praça", "Cod. vendedor", "Contrato", "Dt. cadastro", "Usuário", "Situação", "Valor", "Vencimento", "Valor 50%", "Vidas"];
 const CAB_PARC = ["Praça", "Nome praça", "Parcela", "Cod. vendedor", "Vendedor", "Usuário", "Cod. usuário", "Dt. cadastro", "Tipo", "Matrícula"];
-const CAB_CONF = ["Praça", "Nome praça", "Parcela", "Venda", "Competência", "Cod. vendedor", "Vendedor", "Usu. novos", "Usu. conf.", "Cont. conf.", "Ct(%)", "Us(%)"];
+const CAB_CONF = ["Praça", "Nome praça", "Parcela", "Venda", "Competência", "Cod. vendedor", "Vendedor", "Usu. novos", "Usu. conf.", "Cont. conf.", "Ct(%)", "Us(%)", "Tipo"];
 
 export type ContratoHap = {
   praca: string;
@@ -40,6 +40,7 @@ export type ConfVend = {
   contratos: number; // Cont. Conf.
   ctPct: number;
   usPct: number;
+  tipo: string; // opção vtpTipo do relatório ("0" = a das planilhas de individual)
 };
 export type MetaConf = { supervisor: string; meta2: number; meta3: number };
 export type ColetaRel = { em: string; inicio: string; fim: string; pracas: { codigo: string; nome: string; ok: boolean; contratos?: number; parcelas?: number; erro?: string }[] };
@@ -94,7 +95,7 @@ export async function getRelatorios(forcar = false): Promise<Cache> {
     let confirmacao: ConfVend[] = [];
     let metas: MetaConf[] = [];
     try {
-      const [cf, mt] = await batchGet(config.acessosSheetId, [`'${ABA_CONF}'!A2:L`, `'${ABA_METAS}'!A2:C`]);
+      const [cf, mt] = await batchGet(config.acessosSheetId, [`'${ABA_CONF}'!A2:M`, `'${ABA_METAS}'!A2:C`]);
       confirmacao = cf
         .filter((r) => r[5] && r[4])
         .map((r) => ({
@@ -110,6 +111,7 @@ export async function getRelatorios(forcar = false): Promise<Cache> {
           contratos: parseNum(String(r[9] || "")),
           ctPct: parseNum(String(r[10] || "")),
           usPct: parseNum(String(r[11] || "")),
+          tipo: String(r[12] || "0"),
         }));
       metas = mt
         .filter((r) => r[0])
@@ -146,10 +148,10 @@ export async function gravarRelatorios(d: { coletadoEm: string; inicio: string; 
     await garantirAba(id, ABA_CONF);
     let mF: string[][] = [];
     if (falharam.size) {
-      const [f] = await batchGet(id, [`'${ABA_CONF}'!A2:L`]);
+      const [f] = await batchGet(id, [`'${ABA_CONF}'!A2:M`]);
       mF = f.filter((r) => falharam.has(String(r[0])));
     }
-    await clearRange(id, `'${ABA_CONF}'!A:L`);
+    await clearRange(id, `'${ABA_CONF}'!A:M`);
     await updateRange(id, `'${ABA_CONF}'!A1`, [CAB_CONF, ...fix(CAB_CONF, d.confirmacao), ...mF]);
     nConf = d.confirmacao.length;
   }
