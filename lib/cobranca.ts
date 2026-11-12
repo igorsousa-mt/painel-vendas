@@ -164,9 +164,9 @@ export const SITUACAO: Record<Situacao, { label: string; cor: string; ajuda: str
 
 export type BaseInad = "ne" | "pim" | "pericia" | "vitalicio";
 export const BASES: Record<BaseInad, { label: string; curto: string; unidade: string }> = {
-  ne: { label: "Individual NE (Pgtos 150%)", curto: "Individual", unidade: "contratos" },
+  ne: { label: "Individual (aba Pgtos 150%)", curto: "Individual", unidade: "contratos" },
   pim: { label: "PIM SP (PIM 2025/26)", curto: "PIM SP", unidade: "empresas" },
-  pericia: { label: "Perícia SP (PERICIA 2025/26)", curto: "Perícia SP", unidade: "clientes" },
+  pericia: { label: "Individual SP (aba PERICIA 2025/26)", curto: "Individual SP", unidade: "clientes" },
   vitalicio: { label: "Vitalício PIM SP (VITALICIO PIM)", curto: "Vitalício PIM", unidade: "empresas" },
 };
 
@@ -294,7 +294,7 @@ export function inadPim(pimInfo: Lancamento[], ref = mesReferencia()): ItemInad[
   return out;
 }
 
-/** Perícia SP: cada CD USUARIO. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%. */
+/** Individual SP (aba PERICIA): cada CD USUARIO. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%. */
 export function inadPericia(perInfo: Lancamento[], ref = mesReferencia()): ItemInad[] {
   const out: ItemInad[] = [];
   for (const [cod, g] of agrupar(perInfo, (l) => String(l.contrato || "").trim().toUpperCase())) {
