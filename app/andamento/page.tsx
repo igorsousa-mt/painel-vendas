@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { exigirSessao } from "@/lib/auth";
+import { exigirTela } from "@/lib/auth";
 import { garantirApelidos, apelidar } from "@/lib/data";
 import { getOrcamentos, ETAPAS, type Etapa, type Orcamento } from "@/lib/hapvida";
 import { brl, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
@@ -20,10 +20,10 @@ function formatarFone(t: string) {
 }
 
 export default async function Andamento({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const sessao = await exigirSessao();
+  const sessao = await exigirTela("andamento");
   const sp = await searchParams;
   await garantirApelidos();
-  const master = sessao.perfil === "master";
+  const master = sessao.perfil === "master" || sessao.perfil === "cobranca"; // vê todas as equipes
 
   const orc = await getOrcamentos();
 
