@@ -35,7 +35,7 @@ const MSG: Record<string, [string, string]> = {
   ok: ["ok", "Acesso salvo."],
   login: ["erro", "Login inválido: use pelo menos 3 letras/números, sem espaços."],
   senha: ["erro", "A senha precisa ter pelo menos 6 caracteres."],
-  erro: ["erro", "Não foi possível salvar. Confira se a planilha de acessos está compartilhada com a conta de serviço (como Editor)."],
+  erro: ["erro", "Não foi possível salvar. Tente de novo em alguns instantes; se continuar, avise o suporte."],
 };
 
 export default async function Usuarios({ searchParams }: { searchParams: Promise<{ editar?: string; msg?: string }> }) {
@@ -100,7 +100,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
               <>
                 <div className="secao-titulo">
                   <h2>Supervisores sem login</h2>
-                  <span className="muted small">aparecem nas planilhas mas ninguém vê</span>
+                  <span className="muted small">aparecem nas vendas mas ninguém vê</span>
                 </div>
                 <div className="card card-pad small">
                   {semAcesso.map(([s, v]) => `${titulo(s)} (${v.size})`).join(" · ")}
@@ -140,7 +140,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                   ))}
                 </div>
                 <p className="muted small" style={{ margin: "6px 0 0" }}>
-                  Marque todos os nomes com que esse supervisor aparece nas planilhas (ex.: “Barbara” e “Barbara Maia”).
+                  Marque todos os nomes com que esse supervisor aparece nas vendas (ex.: “Barbara” e “Barbara Maia”).
                 </p>
               </div>
               <div className="campo">
