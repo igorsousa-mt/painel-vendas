@@ -2,9 +2,10 @@ name: Hapvida - relatórios
 
 on:
   schedule:
-    # toda madrugada, 2h17, e de novo às 13h17 (horário de Brasília)
-    - cron: "17 5 * * *"
-    - cron: "17 16 * * *"
+    # 7h17, 11h47 e 14h47 (horário de Brasília), para estar pronto no começo do expediente, ao meio-dia e às 15h
+    - cron: "17 10 * * *"
+    - cron: "47 14 * * *"
+    - cron: "47 17 * * *"
   workflow_dispatch:
     inputs:
       sondar:
