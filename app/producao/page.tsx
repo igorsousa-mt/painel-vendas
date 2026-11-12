@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { exigirSessao } from "@/lib/auth";
+import { exigirTela } from "@/lib/auth";
 import { garantirApelidos, apelidar } from "@/lib/data";
 import { getProducao, agrupar, somar, somaVazia, type LinhaProd } from "@/lib/producao";
 import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
@@ -13,7 +13,7 @@ export const maxDuration = 60;
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 export default async function Producao({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const sessao = await exigirSessao();
+  const sessao = await exigirTela("producao");
   const sp = await searchParams;
   await garantirApelidos(); // nomes unificados de supervisor
   const prod = await getProducao();
