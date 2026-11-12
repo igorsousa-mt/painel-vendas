@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { exigirMaster } from "@/lib/auth";
+import { exigirTela } from "@/lib/auth";
 import { garantirApelidos, apelidar, getDados, norm, type Lancamento } from "@/lib/data";
 import { getOrcamentos, type Orcamento } from "@/lib/hapvida";
 import { analisarNdi, type GrupoNdi } from "@/lib/analiseNdi";
@@ -17,10 +17,10 @@ type Aba = "parcelas" | "portal" | "repique" | "adesao";
 const ABAS: Aba[] = ["parcelas", "portal", "repique", "adesao"];
 
 export default async function Conferencia({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const sessao = await exigirMaster();
+  const sessao = await exigirTela("conferencia");
   const sp = await searchParams;
   await garantirApelidos();
-  const master = sessao.perfil === "master";
+  const master = sessao.perfil === "master" || sessao.perfil === "cobranca"; // vê todas as equipes
   const [rel, dados, prod, orc] = await Promise.all([getRelatorios(), getDados(), getProducao(), getOrcamentos()]);
 
   // desde o 1º dia do mês passado (mesma janela da coleta)
