@@ -6,7 +6,7 @@ import { parseData, parseNum, apelidar } from "./data";
 
 export const ABA_ORC = "Hapvida Orcamentos";
 export const ABA_COLETA = "Hapvida Coleta";
-export const CAB_ORC = ["Praça", "Nome praça", "Orçamento", "Cod. vendedor", "Vendedor", "CPF", "Beneficiário", "Titular/Responsável", "Status", "Data status", "Data envio", "Plano", "Valor", "Origem", "Dependentes", "Vidas", "Supervisor"];
+export const CAB_ORC = ["Praça", "Nome praça", "Orçamento", "Cod. vendedor", "Vendedor", "CPF", "Beneficiário", "Titular/Responsável", "Status", "Data status", "Data envio", "Plano", "Valor", "Origem", "Dependentes", "Vidas", "Supervisor", "Telefone"];
 
 export type Etapa = "digitacao" | "cliente" | "pagamento" | "auditoria" | "processado" | "cancelado";
 export const ETAPAS: Record<Etapa, { label: string; cor: string; dica: string }> = {
@@ -44,18 +44,19 @@ export type Orcamento = {
   mes: string; // yyyy-mm (pela data de envio)
   valor: number;
   vidas: number;
+  telefone: string; // do cliente, da exportação do Portal do Corretor
 };
 export type Coleta = { em: string; inicio: string; fim: string; pracas: { codigo: string; nome: string; ok: boolean; total?: number; erro?: string }[] };
 
 type Cache = { linhas: Orcamento[]; coleta: Coleta | null; em: number; erro?: string };
 let cache: Cache | null = null;
 
-/** Lê da planilha (cache de 5 min). O supervisor já vem gravado na coleta (coluna Q). */
+/** Lê da planilha (cache de 5 min). O supervisor já vem gravado na coleta (coluna Q); o telefone do cliente na R. */
 export async function getOrcamentos(forcar = false): Promise<Cache> {
   if (isDemo || !config.acessosSheetId) return { linhas: [], coleta: null, em: Date.now() };
   if (cache && !forcar && Date.now() - cache.em < config.cacheMinutos * 60_000) return cache;
   try {
-    const [rows, meta] = await batchGet(config.acessosSheetId, [`'${ABA_ORC}'!A2:Q`, `'${ABA_COLETA}'!A1:B2`]);
+    const [rows, meta] = await batchGet(config.acessosSheetId, [`'${ABA_ORC}'!A2:R`, `'${ABA_COLETA}'!A1:B2`]);
     const linhas: Orcamento[] = rows
       .filter((r) => r[2])
       .map((r) => {
@@ -76,6 +77,7 @@ export async function getOrcamentos(forcar = false): Promise<Cache> {
           mes: env.slice(0, 7),
           valor: parseNum(String(r[12] || "")),
           vidas: parseNum(String(r[15] || "")) || 1,
+          telefone: String(r[17] || "").trim(),
         };
       });
     let coleta: Coleta | null = null;
@@ -99,7 +101,7 @@ export async function gravarColeta(dados: { coletadoEm: string; inicio: string; 
   const falharam = new Set(dados.pracas.filter((p) => !p.ok || !p.total).map((p) => p.codigo));
   let manter: string[][] = [];
   if (falharam.size) {
-    const [antigas] = await batchGet(id, [`'${ABA_ORC}'!A2:Q`]);
+    const [antigas] = await batchGet(id, [`'${ABA_ORC}'!A2:R`]);
     manter = antigas.filter((r) => falharam.has(String(r[0])));
   }
   const novas = dados.linhas.map((r) => {
@@ -108,7 +110,7 @@ export async function gravarColeta(dados: { coletadoEm: string; inicio: string; 
     return l;
   });
   const todas = [CAB_ORC, ...novas, ...manter];
-  await clearRange(id, `'${ABA_ORC}'!A:Q`);
+  await clearRange(id, `'${ABA_ORC}'!A:R`);
   await updateRange(id, `'${ABA_ORC}'!A1`, todas);
   const coleta: Coleta = { em: dados.coletadoEm, inicio: dados.inicio, fim: dados.fim, pracas: dados.pracas };
   await updateRange(id, `'${ABA_COLETA}'!A1:B2`, [["Coleta (JSON)", "Atualizado em"], [JSON.stringify(coleta), new Date(dados.coletadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })]]);
