@@ -127,7 +127,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
         <div className="secao-titulo" style={{ marginTop: 0 }}>
           <h2>Pagamentos de confirmação</h2>
           <span className="muted small">
-            Comissão de 50% da 2ª e 3ª parcela do Individual (aba Pgtos 150%). Só sai depois que a parcela do cliente entra.
+            Comissão da 2ª e 3ª parcela do Individual, paga depois que a parcela do cliente entra.
           </span>
         </div>
 
@@ -298,8 +298,8 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
         <div className="card card-pad" style={{ marginTop: 16 }}>
           <h3 style={{ margin: "0 0 6px" }}>Como funciona</h3>
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-            <li>Quem vende com <b>50%</b> recebe metade da 1ª parcela na venda e mais 50% na 2ª e na 3ª, quando a parcela do cliente entra (por isso “150%”). Quem recebe 100% na 1ª não aparece aqui.</li>
-            <li><b>Pago</b>: Status da parcela = Realizada. <b>Programado</b>: a parcela do cliente entrou e já tem data de pagamento (DT. PGTO). <b>A programar</b>: entrou, mas ainda sem data.</li>
+            <li>Quem vende com <b>50%</b> recebe metade da 1ª parcela na venda e mais 50% na 2ª e na 3ª, quando a parcela do cliente entra.</li>
+            <li><b>Pago</b>: comissão já paga ao vendedor. <b>Programado</b>: a parcela do cliente entrou e o pagamento já tem data. <b>A programar</b>: entrou, mas ainda sem data.</li>
             <li><b>Aguardando cliente</b>: a parcela ainda não entrou, mas está no prazo. <b>Não entrou</b>: deveria ter entrado até {mesBR(somaMes(mesReferencia(), -1))} e não entrou (veja a tela de Inadimplência).</li>
             <li>Contratos com venda a partir de jan/2024.</li>
           </ul>
