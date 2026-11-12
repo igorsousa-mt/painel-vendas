@@ -13,6 +13,15 @@ export const maxDuration = 60;
 // Índice de confirmação da 2ª e 3ª parcela (Relatório de Confirmação de Parcelas por Vendedor, do Controle de Relatórios da Hapvida).
 // Mesma conta das planilhas CONFIRMAÇÃO 2ª e 3º: Usu. Conf. ÷ Usu. Novos.
 
+// empresas (mesmo agrupamento do acompanhamento da cobrança) e praças
+const EMPRESAS: { valor: string; rotulo: string; pracas: string[] }[] = [
+  { valor: "AMELS", rotulo: "Amels", pracas: ["156", "9876", "276", "2762", "2764", "2765", "2766", "2767", "2769", "2771", "7452"] },
+  { valor: "CONCEITO", rotulo: "Conceito", pracas: ["735", "9050"] },
+  { valor: "SP", rotulo: "São Paulo", pracas: ["0241", "194A"] },
+  { valor: "OUTRAS", rotulo: "Outras praças", pracas: ["1061", "9172", "1A58", "1A5A", "47AA", "49A8"] },
+];
+const semZero = (s: string) => String(s).toUpperCase().replace(/^0+/, "");
+
 type Soma = { novos: number; conf: number; contratos: number };
 type Linha = { nome: string; sup: string; p2: Soma; p3: Soma };
 const zero = (): Soma => ({ novos: 0, conf: 0, contratos: 0 });
@@ -39,10 +48,18 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   const competencias = [...new Set(linhas.map((c) => c.competencia))].sort().reverse();
   const comp = sp.comp && competencias.includes(sp.comp) ? sp.comp : competencias[0] || "";
   const supervisor = sp.supervisor || "";
+  const local = sp.local || ""; // "e:AMELS" (empresa) ou "p:156" (praça)
   const q = (sp.q || "").trim().toUpperCase();
   const ordem = sp.ordem === "maior" ? "maior" : "menor";
 
-  const daComp = linhas.filter((c) => c.competencia === comp);
+  const pracasDoFiltro = local.startsWith("e:")
+    ? new Set((EMPRESAS.find((e) => e.valor === local.slice(2))?.pracas || []).map(semZero))
+    : local.startsWith("p:")
+      ? new Set([semZero(local.slice(2))])
+      : null;
+  const pracasComDados = new Map<string, string>();
+  for (const c of linhas) if (c.competencia === comp) pracasComDados.set(semZero(c.praca), titulo(c.nomePraca || c.praca));
+  const daComp = linhas.filter((c) => c.competencia === comp && (!pracasDoFiltro || pracasDoFiltro.has(semZero(c.praca))));
   const supervisores = [...new Set(daComp.map((c) => c.supervisor))].sort();
   const mostrarSup = todosSup || supervisores.length > 1;
   let filtradas = supervisor ? daComp.filter((c) => c.supervisor === supervisor) : daComp;
@@ -87,24 +104,57 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   const venda2 = comp ? mesBR(somaMes(comp, -2)) : "";
   const venda3 = comp ? mesBR(somaMes(comp, -3)) : "";
   const link = (muda: Record<string, string>) => {
-    const p = new URLSearchParams(Object.entries({ comp, supervisor, q: sp.q || "", ordem, ...muda }).filter(([, v]) => v));
+    const p = new URLSearchParams(Object.entries({ comp, local, supervisor, q: sp.q || "", ordem, ...muda }).filter(([, v]) => v));
     return `/confirmacao/indice?${p}`;
   };
   const coleta = rel.coleta;
 
-  const Kpi = ({ titulo: t, s, meta, venda }: { titulo: string; s: Soma; meta: number; venda: string }) => {
+  // cartão de uma parcela: % grande, barra com o marcador da meta e três números embaixo
+  const Cartao = ({ parcela, s, meta, venda }: { parcela: string; s: Soma; meta: number; venda: string }) => {
     const p = pct(s);
     const f = faltam(s, meta);
+    const bateu = meta > 0 && p * 100 >= meta;
+    const cor = !meta ? "var(--navy)" : bateu ? "var(--verde)" : "var(--vermelho)";
     return (
-      <div className="card kpi">
-        <div className="rot">{t}</div>
-        <div className="val num" style={{ color: meta ? (p * 100 >= meta ? "var(--verde)" : "var(--vermelho)") : undefined }}>{fmtPct(p)}</div>
-        <div className="barra">
-          <i style={{ width: `${Math.min(100, p * 100)}%`, background: meta && p * 100 >= meta ? "var(--verde)" : "var(--azul)" }} />
+      <div className="card" style={{ padding: "18px 20px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+          <div>
+            <div style={{ fontWeight: 700, color: "var(--navy)", fontSize: 15 }}>{parcela} parcela</div>
+            <div className="muted small">vendas de {venda}</div>
+          </div>
+          {meta > 0 && (
+            <span className={"selo " + (bateu ? "c-verde" : "c-vermelho")} style={{ whiteSpace: "nowrap" }}>
+              {bateu ? "Meta batida" : "Abaixo da meta"}
+            </span>
+          )}
         </div>
-        <div className="sub">
-          {int(s.conf)} de {int(s.novos)} vidas · vendas de {venda}
-          {meta ? <> · meta {meta}%{f ? <b> · faltam {int(f)} vidas</b> : " · meta batida"}</> : null}
+        <div className="num" style={{ fontSize: 38, fontWeight: 800, letterSpacing: -1, color: cor, margin: "10px 0 8px" }}>{fmtPct(p)}</div>
+        <div style={{ position: "relative", height: 8, borderRadius: 99, background: "var(--line)" }}>
+          <div style={{ width: Math.min(100, p * 100) + "%", height: "100%", borderRadius: 99, background: cor }} />
+          {meta > 0 && (
+            <div title={"Meta " + meta + "%"} style={{ position: "absolute", left: meta + "%", top: -4, bottom: -4, width: 2, background: "var(--navy)", borderRadius: 2 }} />
+          )}
+        </div>
+        {meta > 0 && (
+          <div className="muted small" style={{ position: "relative", height: 16, marginTop: 4 }}>
+            <span style={{ position: "absolute", left: meta + "%", transform: "translateX(-50%)", whiteSpace: "nowrap" }}>meta {meta}%</span>
+          </div>
+        )}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+          <div>
+            <div className="muted small">Vendidas</div>
+            <div className="num" style={{ fontWeight: 700, fontSize: 18 }}>{int(s.novos)}</div>
+          </div>
+          <div>
+            <div className="muted small">Confirmadas</div>
+            <div className="num" style={{ fontWeight: 700, fontSize: 18 }}>{int(s.conf)}</div>
+          </div>
+          <div>
+            <div className="muted small">{meta ? "Faltam p/ meta" : "Sem confirmar"}</div>
+            <div className="num" style={{ fontWeight: 700, fontSize: 18, color: meta ? (f ? "var(--vermelho)" : "var(--verde)") : undefined }}>
+              {meta ? (f ? int(f) : "✓") : int(s.novos - s.conf)}
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -135,7 +185,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
 
         <div className="secao-titulo" style={{ marginTop: 0 }}>
           <h2>Confirmação da 2ª e 3ª parcela</h2>
-          <span className="muted small">vidas confirmadas ÷ vidas vendidas, do Relatório de Confirmação de Parcelas da Hapvida</span>
+          <span className="muted small">vidas confirmadas ÷ vidas vendidas</span>
         </div>
 
         {!comp ? (
@@ -152,6 +202,24 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                     {competencias.map((c) => (
                       <option key={c} value={c}>{mesBR(c)}{c === competencias[0] ? " (atual)" : ""}</option>
                     ))}
+                  </select>
+                </div>
+                <div>
+                  <label>Empresa / praça</label>
+                  <select name="local" defaultValue={local}>
+                    <option value="">Todas</option>
+                    <optgroup label="Empresa">
+                      {EMPRESAS.filter((e) => e.pracas.some((p) => pracasComDados.has(semZero(p)))).map((e) => (
+                        <option key={e.valor} value={"e:" + e.valor}>{e.rotulo}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Praça">
+                      {[...pracasComDados.entries()]
+                        .sort((a, b) => a[1].localeCompare(b[1]))
+                        .map(([cod, nome]) => (
+                          <option key={cod} value={"p:" + cod}>{nome}</option>
+                        ))}
+                    </optgroup>
                   </select>
                 </div>
                 {mostrarSup && (
@@ -185,19 +253,9 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
               </p>
             </div>
 
-            <div className="kpis">
-              <Kpi titulo="Confirmação da 2ª parcela" s={total.p2} meta={metaTotal.m2} venda={venda2} />
-              <Kpi titulo="Confirmação da 3ª parcela" s={total.p3} meta={metaTotal.m3} venda={venda3} />
-              <div className="card kpi">
-                <div className="rot">Contratos confirmados</div>
-                <div className="val num">{int(total.p2.contratos)}</div>
-                <div className="sub">na 2ª · {int(total.p3.contratos)} na 3ª</div>
-              </div>
-              <div className="card kpi">
-                <div className="rot">Vidas sem confirmar</div>
-                <div className="val num" style={{ color: "var(--vermelho)" }}>{int(total.p2.novos - total.p2.conf)}</div>
-                <div className="sub">na 2ª · {int(total.p3.novos - total.p3.conf)} na 3ª</div>
-              </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 12, marginTop: 14 }}>
+              <Cartao parcela="2ª" s={total.p2} meta={metaTotal.m2} venda={venda2} />
+              <Cartao parcela="3ª" s={total.p3} meta={metaTotal.m3} venda={venda3} />
             </div>
 
             {mostrarSup && !supervisor && porSup.length > 1 && (
@@ -286,9 +344,9 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
         <div className="card card-pad" style={{ marginTop: 16 }}>
           <h3 style={{ margin: "0 0 6px" }}>Como funciona</h3>
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-            <li>Os números vêm do <b>Relatório de Confirmação de Parcelas por Vendedor</b> do Controle de Relatórios da Hapvida, lido pelo robô de madrugada e às 13h, em todas as praças.</li>
+            <li>Os números vêm do portal da Hapvida, de todas as praças, e são atualizados de madrugada e às 13h.</li>
             <li>
-              <b>% de confirmação</b> = vidas confirmadas (Usu. Conf.) ÷ vidas vendidas (Usu. Novos). Na competência de um mês, a 2ª parcela é das vendas de 2 meses antes e a 3ª das vendas de 3 meses antes.
+              <b>% de confirmação</b> = vidas confirmadas ÷ vidas vendidas. Na competência de um mês, a 2ª parcela é das vendas de 2 meses antes e a 3ª das vendas de 3 meses antes.
             </li>
             {temMeta && <li><b>Faltam</b>: quantas vidas ainda precisam confirmar para chegar à meta do supervisor.</li>}
           </ul>
@@ -297,7 +355,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
         <div className="rodape-info">
           <span>
             {coleta?.em
-              ? "Coletado da Hapvida em " + new Date(coleta.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+              ? "Atualizado em " + new Date(coleta.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · atualiza de madrugada e às 13h"
               : ""}
           </span>
         </div>
