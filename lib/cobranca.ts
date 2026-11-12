@@ -99,13 +99,22 @@ export type Confirmacao = {
   dataPgto: string; // pagamento ao vendedor (pago ou programado)
   status: StatusConf;
   mes: string; // mês usado no filtro de período: do pagamento; sem data, o da parcela do cliente
+  pct: string;
+  // situação das 3 parcelas do vendedor (mesmo desenho da tela de Pagamentos)
+  parcelas: ["paga" | "pendente" | "nao_prevista", "paga" | "pendente" | "nao_prevista", "paga" | "pendente" | "nao_prevista"];
 };
 
 export function montarConfirmacoes(cs: Contrato150[], ref = mesReferencia()): Confirmacao[] {
   const out: Confirmacao[] = [];
+  const hj = hoje();
   for (const c of cs) {
     if (!c.dataVenda) continue;
     const mv = c.dataVenda.slice(0, 7);
+    const parcelas: Confirmacao["parcelas"] = [
+      c.dt1 && c.dt1 <= hj ? "paga" : "pendente",
+      c.s2 ? "paga" : c.e2 || c.v2 ? "pendente" : "nao_prevista",
+      c.s3 ? "paga" : c.e3 || c.v3 ? "pendente" : "nao_prevista",
+    ];
     for (const n of [2, 3] as const) {
       const valor = n === 2 ? c.v2 : c.v3;
       if (!valor) continue; // quem recebeu 100% na 1ª não tem 2ª/3ª
@@ -135,6 +144,8 @@ export function montarConfirmacoes(cs: Contrato150[], ref = mesReferencia()): Co
         dataPgto: realizada || entrou ? dt : "",
         status,
         mes: (realizada || entrou) && dt ? dt.slice(0, 7) : mesCliente,
+        pct: c.pct,
+        parcelas,
       });
     }
   }
