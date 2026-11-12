@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { exigirSessao } from "@/lib/auth";
+import { exigirTela } from "@/lib/auth";
 import { getDados } from "@/lib/data";
 import { daEquipe, filtrarPeriodo } from "@/lib/consulta";
 import { montarConfirmacoes, STATUS_CONF, mesReferencia, somaMes, hoje, type StatusConf, type Confirmacao } from "@/lib/cobranca";
@@ -35,10 +35,10 @@ function Parcelas({ c }: { c: Confirmacao }) {
 }
 
 export default async function Confirmacoes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const sessao = await exigirSessao();
+  const sessao = await exigirTela("confirmacao");
   const sp = await searchParams;
   const dados = await getDados();
-  const master = sessao.perfil === "master";
+  const master = sessao.perfil === "master" || sessao.perfil === "cobranca"; // vê todas as equipes
   const todas = daEquipe(montarConfirmacoes(dados.contratos150), sessao);
 
   const mesAtual = hoje().slice(0, 7);
