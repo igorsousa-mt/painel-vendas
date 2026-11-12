@@ -13,12 +13,16 @@ export const maxDuration = 60;
 // Índice de confirmação da 2ª e 3ª parcela (Relatório de Confirmação de Parcelas por Vendedor, do Controle de Relatórios da Hapvida).
 // Mesma conta das planilhas CONFIRMAÇÃO 2ª e 3º: Usu. Conf. ÷ Usu. Novos.
 
-// empresas (mesmo agrupamento do acompanhamento da cobrança) e praças
+// empresas e as praças de cada uma
 const EMPRESAS: { valor: string; rotulo: string; pracas: string[] }[] = [
-  { valor: "AMELS", rotulo: "Amels", pracas: ["156", "9876", "276", "2762", "2764", "2765", "2766", "2767", "2769", "2771", "7452"] },
-  { valor: "CONCEITO", rotulo: "Conceito", pracas: ["735", "9050"] },
-  { valor: "SP", rotulo: "São Paulo", pracas: ["0241", "194A"] },
-  { valor: "OUTRAS", rotulo: "Outras praças", pracas: ["1061", "9172", "1A58", "1A5A", "47AA", "49A8"] },
+  {
+    valor: "AMELS",
+    rotulo: "Amels",
+    pracas: ["156", "9876", "276", "2762", "2764", "2765", "2766", "2767", "2769", "2771", "7452", "1A58", "1A5A", "47AA", "49A8", "194A"],
+  },
+  { valor: "CONCEITO", rotulo: "Conceito", pracas: ["735", "1061", "9050"] },
+  { valor: "SP", rotulo: "São Paulo", pracas: ["0241"] },
+  { valor: "PLENITUDE", rotulo: "Plenitude", pracas: ["9172"] },
 ];
 const semZero = (s: string) => String(s).toUpperCase().replace(/^0+/, "");
 
@@ -48,17 +52,12 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   const competencias = [...new Set(linhas.map((c) => c.competencia))].sort().reverse();
   const comp = sp.comp && competencias.includes(sp.comp) ? sp.comp : competencias[0] || "";
   const supervisor = sp.supervisor || "";
-  const local = sp.local || ""; // "e:AMELS" (empresa) ou "p:156" (praça)
+  const local = sp.local || ""; // "e:AMELS" (empresa)
   const q = (sp.q || "").trim().toUpperCase();
   const ordem = sp.ordem === "maior" ? "maior" : "menor";
 
-  const pracasDoFiltro = local.startsWith("e:")
-    ? new Set((EMPRESAS.find((e) => e.valor === local.slice(2))?.pracas || []).map(semZero))
-    : local.startsWith("p:")
-      ? new Set([semZero(local.slice(2))])
-      : null;
-  const pracasComDados = new Map<string, string>();
-  for (const c of linhas) if (c.competencia === comp) pracasComDados.set(semZero(c.praca), titulo(c.nomePraca || c.praca));
+  const empresa = EMPRESAS.find((e) => "e:" + e.valor === local);
+  const pracasDoFiltro = empresa ? new Set(empresa.pracas.map(semZero)) : null;
   const daComp = linhas.filter((c) => c.competencia === comp && (!pracasDoFiltro || pracasDoFiltro.has(semZero(c.praca))));
   const supervisores = [...new Set(daComp.map((c) => c.supervisor))].sort();
   const mostrarSup = todosSup || supervisores.length > 1;
@@ -205,21 +204,12 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                   </select>
                 </div>
                 <div>
-                  <label>Empresa / praça</label>
-                  <select name="local" defaultValue={local}>
+                  <label>Empresa</label>
+                  <select name="local" defaultValue={empresa ? local : ""}>
                     <option value="">Todas</option>
-                    <optgroup label="Empresa">
-                      {EMPRESAS.filter((e) => e.pracas.some((p) => pracasComDados.has(semZero(p)))).map((e) => (
-                        <option key={e.valor} value={"e:" + e.valor}>{e.rotulo}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Praça">
-                      {[...pracasComDados.entries()]
-                        .sort((a, b) => a[1].localeCompare(b[1]))
-                        .map(([cod, nome]) => (
-                          <option key={cod} value={"p:" + cod}>{nome}</option>
-                        ))}
-                    </optgroup>
+                    {EMPRESAS.map((e) => (
+                      <option key={e.valor} value={"e:" + e.valor}>{e.rotulo}</option>
+                    ))}
                   </select>
                 </div>
                 {mostrarSup && (
