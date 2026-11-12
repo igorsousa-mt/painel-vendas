@@ -23,8 +23,8 @@ export const config = {
   acessosSheetId: process.env.ACESSOS_SHEET_ID || "",
   abaUsuarios: process.env.ABA_USUARIOS || "Usuarios",
   // LIVRO 2025 (dono das empresas PIM pelo código de 5 dígitos), usado nos estornos da Hapvida
-  // (sem acesso hoje: usa a cópia em data/livro.json; se a planilha for compartilhada, defina LIVRO_SHEET_ID na Vercel)
-  livroSheetId: process.env.LIVRO_SHEET_ID || "",
+  // "PIM ESPELHO LIVRO 2023/2024/2025" (ti@amels.com.br); data/livro.json fica como reserva
+  livroSheetId: process.env.LIVRO_SHEET_ID || "1UsWGJrGn8iE07WuG-1zLoh5pLhkSadlBTZClX3WmGWc",
 
   // Conta de serviço do Google (JSON inteiro em uma variável)
   googleCredentials: process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "",
