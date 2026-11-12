@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Sessao } from "@/lib/auth";
-import { encerrarSessao } from "@/lib/auth";
+import { encerrarSessao, podeVer, nomePerfil } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { LOGO, ICONE } from "./logos";
 
@@ -21,21 +21,17 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
           <img src={ICONE} alt="" className="marca-icone" width={34} height={34} />
         </Link>
         <nav>
-          <Link href="/" className={ativo === "painel" ? "ativo" : ""}>Pagamentos</Link>
-          <Link href="/confirmacao" className={ativo === "confirmacao" ? "ativo" : ""}>Confirmação</Link>
-          <Link href="/inadimplencia" className={ativo === "inadimplencia" ? "ativo" : ""}>Inadimplência</Link>
-          <Link href="/producao" className={ativo === "producao" ? "ativo" : ""}>Produção</Link>
-          <Link href="/andamento" className={ativo === "andamento" ? "ativo" : ""}>Em andamento</Link>
-          {sessao.perfil === "master" && (
-            <>
-              <Link href="/conferencia" className={ativo === "conferencia" ? "ativo" : ""}>Controle de Relatórios</Link>
-              <Link href="/admin/usuarios" className={ativo === "usuarios" ? "ativo" : ""}>Acessos</Link>
-            </>
-          )}
+          {podeVer(sessao, "pagamentos") && <Link href="/" className={ativo === "painel" ? "ativo" : ""}>Pagamentos</Link>}
+          {podeVer(sessao, "confirmacao") && <Link href="/confirmacao" className={ativo === "confirmacao" ? "ativo" : ""}>Confirmação</Link>}
+          {podeVer(sessao, "inadimplencia") && <Link href="/inadimplencia" className={ativo === "inadimplencia" ? "ativo" : ""}>Inadimplência</Link>}
+          {podeVer(sessao, "producao") && <Link href="/producao" className={ativo === "producao" ? "ativo" : ""}>Produção</Link>}
+          {podeVer(sessao, "andamento") && <Link href="/andamento" className={ativo === "andamento" ? "ativo" : ""}>Em andamento</Link>}
+          {podeVer(sessao, "conferencia") && <Link href="/conferencia" className={ativo === "conferencia" ? "ativo" : ""}>Controle de Relatórios</Link>}
+          {podeVer(sessao, "acessos") && <Link href="/admin/usuarios" className={ativo === "usuarios" ? "ativo" : ""}>Acessos</Link>}
         </nav>
         <div className="usuario">
           <span className="quem">
-            <b>{sessao.nome || sessao.login}</b> · {sessao.perfil === "master" ? "Master" : sessao.perfil === "gerente" ? "Gerente" : "Supervisor"}
+            <b>{sessao.nome || sessao.login}</b> · {nomePerfil(sessao.perfil)}
           </span>
           <Link href="/senha" className="small" title="Trocar minha senha">Trocar senha</Link>
           <form action={sair}>
