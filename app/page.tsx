@@ -49,6 +49,19 @@ function Selo({ s }: { s: StatusKey }) {
 }
 
 function Parcelas({ l }: { l: Lancamento }) {
+  if (l.parcelasPim) {
+    // PIM SP: parcelas da empresa na aba PIM 2025/26 (verde = paga, amarelo = ainda não paga)
+    const ps = l.parcelasPim.split(",").map((x) => x.split(":") as [string, "paga" | "pendente"]);
+    const mostra = ps.length > 6 ? ps.slice(-6) : ps;
+    return (
+      <span className="parc" title={ps.map(([n, st]) => `${n}ª ${st === "paga" ? "paga" : "não paga"}`).join(" · ")}>
+        {ps.length > 6 && <span className="muted small">…</span>}
+        {mostra.map(([n, st]) => (
+          <i key={n} className={st}>{n}</i>
+        ))}
+      </span>
+    );
+  }
   if (l.fonte !== "ind_ne") return <span className="muted small">Parcela {l.parcela || "—"}</span>;
   const p1 = l.status === "pago" ? "paga" : l.status === "programado" || l.status === "auditoria" ? "pendente" : "nao_prevista";
   const t = { paga: "paga", pendente: "pendente", nao_prevista: "ainda não prevista" };
