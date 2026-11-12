@@ -304,7 +304,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
               <table className="cartoes">
                 <thead>
                   <tr>
-                    <th>{base === "ne" ? "Cliente / contrato" : base === "pericia" ? "Cliente / CD usuário" : base === "todas" ? "Cliente / código" : "Empresa / código"}</th>
+                    <th>{base === "ne" ? "Cliente / contrato" : base === "pericia" ? "Cliente / código" : base === "todas" ? "Cliente / código" : "Empresa / código"}</th>
                     <th>Vendedor</th>
                     <th>Origem</th>
                     <th>Entrada</th>
@@ -363,25 +363,25 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             </li>
             {tem("ne") && (
               <li>
-                <b>Individual</b>: cada contrato da aba Pgtos 150% (venda a partir de jan/2024). Olha a 2ª, 3ª e 4ª parcela do cliente (colunas 2ª, 3ª e 4ª PARCELA).
+                <b>Individual</b>: cada contrato vendido a partir de jan/2024. Olha a 2ª, 3ª e 4ª parcela do cliente.
                 <b> Em aberto</b>: mensalidade × parcelas que não entraram. <b>Comissão travada</b>: 2ª/3ª do vendedor de 50% que não sai enquanto a parcela não entrar.
               </li>
             )}
             {tem("pim") && (
               <li>
-                <b>PIM SP</b>: cada CD EMPRESA da aba PIM 2025/26. Regra: 1ª, 2ª e 3ª 100%, 4ª 50%. Inadimplente quando parou antes da 4ª e não entrou nada em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}.
+                <b>PIM SP</b>: cada empresa. Regra: 1ª, 2ª e 3ª 100%, 4ª 50%. Inadimplente quando parou antes da 4ª e não entrou nada em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}.
                 <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou. Empresas sem a 1ª (sem adesão) ficam de fora.
               </li>
             )}
             {tem("pericia") && (
               <li>
-                <b>Individual SP</b>: cada CD USUÁRIO da aba PERICIA 2025/26. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%; da 4ª em diante é vitalício e não entra.
+                <b>Individual SP</b>: cada cliente. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%; da 4ª em diante é vitalício e não entra.
                 <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou.
               </li>
             )}
             {vit && (
               <li>
-                <b>Vitalício PIM</b> (só master): empresas que pagaram as 4 parcelas e já deveriam estar no vitalício, mas não têm lançamento na aba VITALICIO PIM em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}. Perdido por mês: 4% da parcela.
+                <b>Vitalício PIM</b> (só master): empresas que pagaram as 4 parcelas e já deveriam estar no vitalício, mas não têm vitalício lançado em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}. Perdido por mês: 4% da parcela.
               </li>
             )}
           </ul>
