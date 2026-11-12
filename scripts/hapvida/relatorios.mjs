@@ -1,7 +1,9 @@
 // Robô do Controle de Relatórios da Hapvida (webhap): para cada praça, lê
 //   - Relatório Analítico de Vendas por Escritório Individual (contratos processados e a situação de cada um)
 //   - Relatório de Confirmação de Parcelas por Vendedor (2ª e 3ª parcela)
-// do mês passado até hoje, e manda para o painel. Só LÊ, não altera nada lá.
+// do mês passado até hoje, e manda para o painel.
+// Também lê o índice de confirmação por vendedor (Usu. Novos / Usu. Conf.) de cada competência:
+//   2ª parcela = vendas de 2 meses antes; 3ª parcela = vendas de 3 meses antes (mesmo critério das planilhas CONFIRMAÇÃO 2ª e 3º). Só LÊ, não altera nada lá.
 // Usa o mesmo segredo HAPVIDA_PRACAS (codigo;senha_portal[;senha_relatorios]).
 
 const NOMES = {
@@ -43,6 +45,10 @@ function linhasTabela(html) {
 }
 
 // ---------- uma praça ----------
+const COMPETENCIAS = 4; // competência atual + 3 anteriores
+const mesMais = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
+const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+const hojeSP = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
 const dd = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 const semZero = (s) => String(s).toUpperCase().replace(/^0+/, "");
 
@@ -95,7 +101,25 @@ async function coletarPraca(codigo, senha, inicio, fim) {
       }
     }
   }
-  return { contratos, parcelas };
+  // Índice de confirmação por vendedor, das últimas COMPETENCIAS competências (a atual e as anteriores)
+  const resumo = [];
+  for (let k = 0; k < COMPETENCIAS; k++) {
+    const comp = mesMais(hojeSP, -k);
+    for (const parc of ["2", "3"]) {
+      const venda = mesMais(comp, -Number(parc));
+      const ini = dd(venda);
+      const fimMes = dd(new Date(venda.getFullYear(), venda.getMonth() + 1, 0));
+      const html = await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "1", wdataInicio: ini, wdataFim: fimMes });
+      for (const c of linhasTabela(html)) {
+        if (c.some(ehUsuario)) continue;
+        // linha do vendedor: Cod | Vendedor | Usu. Novos | Usu. Conf. | Cont. Conf. | Ct(%) | Us(%)
+        if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "")) {
+          resumo.push([codigo, nome, parc, ym(venda), ym(comp), c[0], c[1], c[2], c[3], c[4], c[5], c[6]]);
+        }
+      }
+    }
+  }
+  return { contratos, parcelas, resumo };
 }
 
 // ---------- principal ----------
@@ -118,7 +142,7 @@ const inicio = dd(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1));
 const fim = dd(hoje);
 console.log(`Relatórios de ${inicio} a ${fim} em ${pracas.length} praças`);
 
-const resultado = { coletadoEm: new Date().toISOString(), inicio, fim, pracas: [], contratos: [], parcelas: [] };
+const resultado = { coletadoEm: new Date().toISOString(), inicio, fim, pracas: [], contratos: [], parcelas: [], confirmacao: [] };
 const fila = [...pracas];
 // 3 praças ao mesmo tempo (a sessão do webhap vai na URL; cada resposta é conferida pelo código da praça)
 await Promise.all(
@@ -132,8 +156,9 @@ await Promise.all(
           const r = await coletarPraca(p.codigo, p.senha, inicio, fim);
           resultado.contratos.push(...r.contratos);
           resultado.parcelas.push(...r.parcelas);
+          resultado.confirmacao.push(...r.resumo);
           resultado.pracas.push({ codigo: p.codigo, nome: NOMES[p.codigo] || p.codigo, ok: true, contratos: r.contratos.length, parcelas: r.parcelas.length });
-          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.contratos.length} contratos, ${r.parcelas.length} parcelas confirmadas (${Math.round((Date.now() - t0) / 1000)}s)`);
+          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.contratos.length} contratos, ${r.parcelas.length} parcelas confirmadas, ${r.resumo.length} linhas de índice (${Math.round((Date.now() - t0) / 1000)}s)`);
           erro = "";
           break;
         } catch (e) {
