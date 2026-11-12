@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { exigirSessao } from "@/lib/auth";
+import { exigirTela } from "@/lib/auth";
 import { getDados } from "@/lib/data";
 import { daEquipe, filtrarPeriodo } from "@/lib/consulta";
 import {
@@ -49,7 +49,7 @@ function agrupar(ls: ItemInad[], chave: (i: ItemInad) => string) {
 }
 
 export default async function Inadimplencia({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const sessao = await exigirSessao();
+  const sessao = await exigirTela("inadimplencia");
   const sp = await searchParams;
   const dados = await getDados();
   const master = sessao.perfil === "master";
