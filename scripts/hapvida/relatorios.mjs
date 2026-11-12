@@ -137,6 +137,50 @@ if (!pracas.length) {
   process.exit(1);
 }
 
+// Modo sondagem (SONDAR=1): descobre o que cada valor do filtro "tipo" do relatório de confirmação traz
+// (individual × empresa), sem gravar nada no painel.
+if (process.env.SONDAR) {
+  for (const p of pracas.filter((x) => ["156", "735"].includes(x.codigo))) {
+    const sess = await login(p.codigo, p.senha);
+    const venda = mesMais(hojeSP, -2);
+    const ini = dd(venda);
+    const fimMes = dd(new Date(venda.getFullYear(), venda.getMonth() + 1, 0));
+    for (const tipo of ["0", "1", "2", "3", "I", "E"]) {
+      try {
+        const html = await relatorio(sess, p.codigo, "AdmResultConfParcPorVend", { vtpTipo: tipo, wnumParc: "2", wTipoRel: "1", wdataInicio: ini, wdataFim: fimMes });
+        let novos = 0, conf = 0, vend = 0, usuarios = 0;
+        const amostra = [];
+        for (const c of linhasTabela(html)) {
+          const iu = c.findIndex(ehUsuario);
+          if (iu >= 0) {
+            usuarios++;
+            if (amostra.length < 3) amostra.push(c[iu]);
+            continue;
+          }
+          if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "")) {
+            vend++; novos += Number(c[2]) || 0; conf += Number(c[3]) || 0;
+          }
+        }
+        const cab = texto(html).slice(0, 400);
+        console.log(`[${p.codigo}] tipo=${tipo}: ${vend} vendedores, ${novos} novos, ${conf} conf, ${usuarios} usuários (ex.: ${amostra.join(", ")}) | ${cab}`);
+      } catch (e) {
+        console.log(`[${p.codigo}] tipo=${tipo}: erro ${e?.message || e}`);
+      }
+    }
+    // a página do formulário, para ver as opções do campo de tipo
+    for (const proc of ["AdmConfParcPorVend", "AdmConfParcPorVend_dyn", "ConfParcPorVend"]) {
+      try {
+        const { html } = await post(BASE + `${PKG}.${proc}`, { ...sess });
+        const sel = (html.match(/<select[\s\S]*?<\/select>/gi) || []).map((x) => x.replace(/\s+/g, " ")).join(" || ");
+        console.log(`[form ${proc}] ${sel.slice(0, 1500) || texto(html).slice(0, 300)}`);
+      } catch (e) {
+        console.log(`[form ${proc}] erro ${e?.message || e}`);
+      }
+    }
+  }
+  process.exit(0);
+}
+
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
 const inicio = dd(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1));
 const fim = dd(hoje);
