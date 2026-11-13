@@ -7,6 +7,7 @@ import Topo from "@/components/Topo";
 import MultiSelect from "@/components/MultiSelect";
 import { multi, um, montarLink } from "@/lib/consulta";
 import AutoForm from "@/components/AutoForm";
+import { rotuloPraca, ordemPraca } from "@/lib/pracas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -121,7 +122,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
                 <MultiSelect name="supervisor" opcoes={opcoes("supervisor", (o) => o.supervisor).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.supervisor} /></div>
             )}
             <div><label>Praça</label>
-              <MultiSelect name="praca" opcoes={opcoes("praca", (o) => o.nomePraca).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.praca} todos="Todas" /></div>
+              <MultiSelect name="praca" opcoes={opcoes("praca", (o) => o.nomePraca).sort(ordemPraca).map((o) => ({ valor: o, rotulo: rotuloPraca(o) }))} marcados={f.praca} todos="Todas" /></div>
             <div><label>Vendedor</label>
               <MultiSelect name="vendedor" opcoes={vendOpcoes.map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.vendedor} vazio="Escolha um supervisor para listar os vendedores" /></div>
             <div><label>Buscar</label><input name="busca" defaultValue={f.busca} placeholder="Orçamento, cliente, CPF" /></div>
@@ -205,7 +206,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
                   <td className="num" data-r="Telefone" style={{ whiteSpace: "nowrap" }}>
                     {o.telefone ? <a href={"tel:" + o.telefone.replace(/\D/g, "")}>{formatarFone(o.telefone)}</a> : <span className="muted">—</span>}
                   </td>
-                  <td data-r="Praça">{titulo(o.nomePraca)}</td>
+                  <td data-r="Praça" style={{ whiteSpace: "nowrap" }}>{rotuloPraca(o.praca || o.nomePraca)}</td>
                   <td className="r num" data-r="Vidas">{int(o.vidas)}</td>
                   <td className="r num" data-r="Valor">{brl(o.valor)}</td>
                   <td data-r="Status">
