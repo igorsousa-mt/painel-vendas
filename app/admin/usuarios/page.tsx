@@ -125,7 +125,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                 <select name="perfil" defaultValue={editando?.perfil || "supervisor"}>
                   <option value="supervisor">Supervisor (vê só a equipe)</option>
                   <option value="gerente">Gerente (vê as equipes dos seus supervisores)</option>
-                  <option value="cobranca">Gerente de cobrança (todas as equipes; só Confirmação, Inadimplência, Em andamento e Controle de Relatórios)</option>
+                  <option value="cobranca">Gerente de cobrança (todas as equipes; só Confirmação, Inadimplência, Em andamento, Auditoria e Controle de Relatórios)</option>
                   <option value="master">Master (vê tudo)</option>
                 </select>
               </div>
