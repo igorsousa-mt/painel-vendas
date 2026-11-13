@@ -5,23 +5,35 @@ import type { Sessao } from "./auth";
 export type Filtros = {
   fonte: FonteKey | "";
   periodo: string; // "yyyy-mm" | "3m" | "6m" | "todos"
-  supervisor: string;
-  vendedor: string;
-  status: StatusKey | "";
+  supervisor: string[]; // vários marcados = qualquer um deles; vazio = todos
+  vendedor: string[];
+  status: StatusKey[];
   q: string;
   pagina: number;
 };
 
+/** Valores de um filtro de várias opções (?sup=A&sup=B). */
+export const multi = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => x.trim()).filter(Boolean);
+/** Só o primeiro valor de cada parâmetro (filtros de uma opção só). */
+export const um = (sp: Record<string, string | string[] | undefined>) =>
+  Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Record<string, string | undefined>;
+/** Monta o link de uma tela com os filtros (listas viram parâmetros repetidos; vazio e página 1 ficam de fora). */
+export function montarLink(rota: string, valores: Record<string, string | number | string[] | undefined>) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(valores))
+    for (const x of Array.isArray(v) ? v : [v]) if (x !== undefined && x !== "" && !(k === "pagina" && String(x) === "1")) p.append(k, String(x));
+  return p.size ? `${rota}?${p}` : rota;
+}
+
 export function lerFiltros(sp: Record<string, string | string[] | undefined>, mesPadrao: string): Filtros {
   const s = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : sp[k]) || "";
   const fonte = s("fonte") as FonteKey;
-  const status = s("status") as StatusKey;
   return {
     fonte: fonte in FONTES ? fonte : "",
     periodo: s("periodo") || mesPadrao,
-    supervisor: norm(s("supervisor")),
-    vendedor: s("vendedor"),
-    status: status in STATUS ? status : "",
+    supervisor: multi(sp.supervisor).map(norm),
+    vendedor: multi(sp.vendedor),
+    status: multi(sp.status).filter((x): x is StatusKey => x in STATUS),
     q: s("q").trim(),
     pagina: Math.max(1, Number(s("pagina")) || 1),
   };
@@ -63,9 +75,9 @@ export function aplicar(lista: Lancamento[], f: Filtros, ignorar: (keyof Filtros
   let r = lista;
   if (usa("fonte") && f.fonte) r = r.filter((l) => l.fonte === f.fonte);
   if (usa("periodo")) r = filtrarPeriodo(r, f.periodo);
-  if (usa("supervisor") && f.supervisor) r = r.filter((l) => l.supervisor === f.supervisor);
-  if (usa("vendedor") && f.vendedor) r = r.filter((l) => l.vendedor === f.vendedor);
-  if (usa("status") && f.status) r = r.filter((l) => l.status === f.status);
+  if (usa("supervisor") && f.supervisor.length) r = r.filter((l) => f.supervisor.includes(l.supervisor));
+  if (usa("vendedor") && f.vendedor.length) r = r.filter((l) => f.vendedor.includes(l.vendedor));
+  if (usa("status") && f.status.length) r = r.filter((l) => f.status.includes(l.status));
   if (usa("q") && f.q) {
     const q = norm(f.q);
     const qd = f.q.replace(/\D/g, "");
