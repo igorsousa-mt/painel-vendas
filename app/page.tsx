@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { exigirSessao, exigirTela } from "@/lib/auth";
 import { getDados, STATUS, FONTES, type StatusKey, type FonteKey, type Lancamento } from "@/lib/data";
-import { lerFiltros, visiveis, aplicar, resumir, ranking, mesesDisponiveis, type Filtros } from "@/lib/consulta";
+import { lerFiltros, visiveis, aplicar, resumir, ranking, mesesDisponiveis, montarLink, type Filtros } from "@/lib/consulta";
 import { brl, brlCurto, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
 import Topo from "@/components/Topo";
@@ -21,21 +21,8 @@ async function atualizar(formData: FormData) {
   redirect(volta.startsWith("/") ? volta : "/");
 }
 
-function href(f: Filtros, muda: Partial<Record<keyof Filtros, string | number>>) {
-  const base: Record<string, string> = {
-    fonte: f.fonte,
-    periodo: f.periodo,
-    supervisor: f.supervisor,
-    vendedor: f.vendedor,
-    status: f.status,
-    q: f.q,
-  };
-  const m = { ...base, ...Object.fromEntries(Object.entries(muda).map(([k, v]) => [k, String(v)])) };
-  if (!("pagina" in muda)) delete m.pagina;
-  const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(m)) if (v && !(k === "pagina" && v === "1")) p.set(k, v);
-  const s = p.toString();
-  return s ? `/?${s}` : "/";
+function href(f: Filtros, muda: Partial<Record<keyof Filtros, string | number | string[]>>) {
+  return montarLink("/", { fonte: f.fonte, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, ...muda });
 }
 
 function Selo({ s }: { s: StatusKey }) {
@@ -99,7 +86,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
   const baseVend = aplicar(meus, f, ["vendedor", "status", "q", "pagina"]);
   const todosVend = [...new Set(baseVend.map((l) => l.vendedor).filter(Boolean))].sort();
   // lista muito grande deixa a página pesada: só mostra quando há poucos (ou um supervisor escolhido)
-  const vendedores = todosVend.length > 300 && !f.supervisor && !f.vendedor ? [] : todosVend;
+  const vendedores = todosVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : todosVend;
 
   // fontes que existem para este usuário
   const porFonte = new Map<FonteKey, number>();
@@ -107,7 +94,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
 
   const semStatus = aplicar(meus, f, ["status", "pagina"]);
   const resumo = resumir(semStatus);
-  const lista = f.status ? semStatus.filter((l) => l.status === f.status) : semStatus;
+  const lista = f.status.length ? semStatus.filter((l) => f.status.includes(l.status)) : semStatus;
   const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
   const pagina = Math.min(f.pagina, totalPaginas);
   const pageItems = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
@@ -124,14 +111,12 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
     .filter((l) => l.status === "programado" && l.dataPrevista)
     .reduce((m, l) => (!m || l.dataPrevista < m ? l.dataPrevista : m), "");
 
-  const agruparPorSup = master && !f.supervisor && !f.vendedor;
-  const rank = f.vendedor ? [] : ranking(semStatus, agruparPorSup ? "supervisor" : "vendedor");
+  const agruparPorSup = master && !f.supervisor.length && !f.vendedor.length;
+  const rank = f.vendedor.length === 1 ? [] : ranking(semStatus, agruparPorSup ? "supervisor" : "vendedor");
   const maxRank = Math.max(1, ...rank.map((r) => r.valor));
 
   const urlAtual = href(f, { pagina });
-  const qsExport = new URLSearchParams(
-    Object.entries({ fonte: f.fonte, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }).filter(([, v]) => v) as [string, string][],
-  ).toString();
+  const qsExport = montarLink("", { fonte: f.fonte, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }).replace(/^\?/, "");
 
   return (
     <>
@@ -202,9 +187,9 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
           {(Object.keys(STATUS) as StatusKey[]).map((k) => {
             const st = STATUS[k];
             const ps = resumo.porStatus[k];
-            const ativo = f.status === k;
+            const ativo = f.status.length === 1 && f.status[0] === k;
             return (
-              <Link key={k} href={href(f, { status: ativo ? "" : k })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
+              <Link key={k} href={href(f, { status: ativo ? [] : [k] })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
                 <div className="t"><i className={`dot d-${st.cor}`} />{st.label}</div>
                 <div className="n num">{int(ps.qtd)}</div>
                 <div className="v num">{brl(ps.valor)}</div>
@@ -235,10 +220,10 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                   {rank.slice(0, agruparPorSup ? 100 : 60).map((r) => (
                     <tr key={r.chave}>
                       <td className="lead">
-                        <Link className="nome" href={agruparPorSup ? href(f, { supervisor: r.chave, vendedor: "" }) : href(f, { vendedor: r.chave })}>
+                        <Link className="nome" href={agruparPorSup ? href(f, { supervisor: [r.chave], vendedor: [] }) : href(f, { vendedor: [r.chave] })}>
                           {titulo(r.nome || "(sem nome)")}
                         </Link>
-                        {!agruparPorSup && mostrarSup && !f.supervisor && <div className="muted small">{titulo(r.supervisor)}</div>}
+                        {!agruparPorSup && mostrarSup && f.supervisor.length !== 1 && <div className="muted small">{titulo(r.supervisor)}</div>}
                       </td>
                       <td className="r num" data-r="Lançamentos">{int(r.qtd)}</td>
                       <td className="r num" data-r="Comissão">
@@ -260,7 +245,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
         )}
 
         <div className="secao-titulo">
-          <h2>Lançamentos{f.vendedor ? ` · ${titulo(f.vendedor)}` : ""}</h2>
+          <h2>Lançamentos{f.vendedor.length === 1 ? ` · ${titulo(f.vendedor[0])}` : ""}</h2>
           <span className="muted small">{int(lista.length)} encontrados</span>
           <a className="small" style={{ marginLeft: "auto" }} href={`/api/exportar?${qsExport}`}>Baixar planilha (CSV)</a>
         </div>
