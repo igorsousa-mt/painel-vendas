@@ -8,6 +8,7 @@ import Topo from "@/components/Topo";
 import MultiSelect from "@/components/MultiSelect";
 import { multi, um, montarLink } from "@/lib/consulta";
 import AutoForm from "@/components/AutoForm";
+import { rotuloPraca, ordemPraca } from "@/lib/pracas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -112,7 +113,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
                 <MultiSelect name="supervisor" opcoes={opcoes("supervisor", (l) => l.supervisor).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.supervisor} /></div>
             )}
             <div><label>Praça</label>
-              <MultiSelect name="praca" opcoes={opcoes("praca", (l) => l.praca).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.praca} todos="Todas" /></div>
+              <MultiSelect name="praca" opcoes={opcoes("praca", (l) => l.praca).sort(ordemPraca).map((o) => ({ valor: o, rotulo: rotuloPraca(o) }))} marcados={f.praca} todos="Todas" /></div>
             <div><label>Vendedor</label>
               <MultiSelect name="vendedor" opcoes={vendOpcoes.map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.vendedor} vazio="Escolha um supervisor para listar os vendedores" /></div>
             <div className="acao"><button className="btn" type="submit">Filtrar</button></div>
