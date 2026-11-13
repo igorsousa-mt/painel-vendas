@@ -224,7 +224,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
       <Topo sessao={sessao} ativo="confirmacao" />
       <main>
         <div className="fontes">
-          <Link href="/confirmacao/indice" className="ativo">Índice 2ª e 3ª</Link>
+          <Link href="/confirmacao/indice" className="ativo">Índice 2ª, 3ª e 4ª</Link>
           <Link href="/confirmacao">Pagamentos ao vendedor</Link>
         </div>
 
