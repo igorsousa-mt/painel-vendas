@@ -1,9 +1,6 @@
 name: Hapvida - orçamentos
 
 on:
-  schedule:
-    # de hora em hora, das 8h às 20h (horário de Brasília), de segunda a sábado
-    - cron: "5 11-23 * * 1-6"
   workflow_dispatch: {}
 
 concurrency:
