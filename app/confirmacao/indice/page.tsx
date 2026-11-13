@@ -1,39 +1,45 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
 import { getDados, garantirApelidos, apelidar } from "@/lib/data";
 import { getProducao } from "@/lib/producao";
-import { getRelatorios, type ConfVend } from "@/lib/hapvidaRel";
+import { getRelatorios } from "@/lib/hapvidaRel";
 import { daEquipe } from "@/lib/consulta";
 import { int, mesBR, titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
+import MultiSelect from "@/components/MultiSelect";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Índice de confirmação da 2ª e 3ª parcela (Relatório de Confirmação de Parcelas por Vendedor, do Controle de Relatórios da Hapvida).
+// Índice de confirmação da 2ª, 3ª e 4ª parcela (Relatório de Confirmação de Parcelas por Vendedor — individual — e o mesmo por Canal — PIM —,
+// do Controle de Relatórios da Hapvida).
 // Mesma conta das planilhas CONFIRMAÇÃO 2ª e 3º: Usu. Conf. ÷ Usu. Novos.
 
-// empresas do filtro e as praças de cada uma
-const EMPRESAS: { valor: string; rotulo: string; pracas: string[] }[] = [
-  {
-    valor: "AMELS",
-    rotulo: "Amels",
-    pracas: ["156", "9876", "276", "2762", "2764", "2765", "2766", "2767", "2769", "2771", "7452", "1A58", "1A5A", "47AA", "49A8", "194A"],
-  },
-  { valor: "CONCEITO", rotulo: "Conceito", pracas: ["735", "1061", "9050"] },
-  { valor: "SP", rotulo: "São Paulo", pracas: ["0241"] },
-  { valor: "PLENITUDE", rotulo: "Plenitude", pracas: ["9172"] },
+// praças do filtro (código → nome mostrado), na ordem da lista
+const PRACAS: [string, string][] = [
+  ["156", "Matriz"], ["9876", "VH Amels"], ["276", "Natal"], ["2762", "Belém"], ["2764", "Parauapebas"], ["2765", "São Luís"],
+  ["2766", "Teresina"], ["2767", "João Pessoa"], ["2769", "Mossoró"], ["2771", "Campina Grande"], ["7452", "Recife"],
+  ["1A58", "Minas Gerais"], ["1A5A", "NDI Minas Gerais"], ["47AA", "Manaus"], ["49A8", "Goiânia"], ["194A", "Ribeirão Preto"],
+  ["735", "Conceito"], ["1061", "Juazeiro"], ["9050", "VH Conceito"], ["0241", "SP Capital"], ["9172", "Plenitude"],
 ];
 const semZero = (s: string) => String(s).toUpperCase().replace(/^0+/, "");
+const CANAIS = [
+  { valor: "IND", rotulo: "Individual" },
+  { valor: "PIM", rotulo: "PIM (empresa)" },
+];
+const PARCS = ["2", "3", "4"] as const;
+type Parc = (typeof PARCS)[number];
 
 type Soma = { novos: number; conf: number; contratos: number };
-type Linha = { nome: string; sup: string; p2: Soma; p3: Soma };
+type Linha = { nome: string; sup: string; p: Record<Parc, Soma> };
 const zero = (): Soma => ({ novos: 0, conf: 0, contratos: 0 });
 const pct = (s: Soma) => (s.novos ? s.conf / s.novos : 0);
 const fmtPct = (v: number) => (v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
 const faltam = (s: Soma, meta: number) => (meta > 0 ? Math.max(0, Math.ceil((meta / 100) * s.novos - s.conf - 1e-9)) : null);
+const lista = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => x.trim()).filter(Boolean);
 
-export default async function IndiceConfirmacao({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function IndiceConfirmacao({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sessao = await exigirTela("confirmacao");
   const sp = await searchParams;
   await garantirApelidos();
@@ -45,65 +51,91 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   for (const l of dados.lancamentos) if (l.codVendedor && !supPag.has(l.codVendedor)) supPag.set(l.codVendedor, l.supervisor);
   const supDe = (cod: string) => apelidar(prod.vend.get(cod)?.sup || supPag.get(cod) || "") || "SEM SUPERVISOR";
   const linhas = daEquipe(
-    rel.confirmacao.filter((c) => c.tipo === "0").map((c) => ({ ...c, supervisor: supDe(c.codVendedor) })),
+    rel.confirmacao.map((c) => ({ ...c, supervisor: supDe(c.codVendedor) })),
     sessao,
   );
 
+  // ---- filtros (todos aceitam várias opções; nenhuma marcada = todas) ----
   const competencias = [...new Set(linhas.map((c) => c.competencia))].sort().reverse();
-  const comp = sp.comp && competencias.includes(sp.comp) ? sp.comp : competencias[0] || "";
-  const supervisor = sp.supervisor || "";
-  const local = sp.local || ""; // "e:AMELS" (empresa)
-  const q = (sp.q || "").trim().toUpperCase();
+  const compsSel = lista(sp.comp).filter((c) => competencias.includes(c));
+  const comps = compsSel.length ? compsSel : competencias.slice(0, 1);
+  const pracasSel = new Set(lista(sp.praca).map(semZero));
+  const canaisSel = new Set(lista(sp.canal).filter((c) => c === "IND" || c === "PIM"));
+  const supsSel = new Set(lista(sp.sup));
+  const q = (typeof sp.q === "string" ? sp.q : "").trim().toUpperCase();
   const ordem = sp.ordem === "maior" ? "maior" : "menor";
 
-  const empresa = EMPRESAS.find((e) => "e:" + e.valor === local);
-  const pracasDoFiltro = empresa ? new Set(empresa.pracas.map(semZero)) : null;
-  const daComp = linhas.filter((c) => c.competencia === comp && (!pracasDoFiltro || pracasDoFiltro.has(semZero(c.praca))));
-  const supervisores = [...new Set(daComp.map((c) => c.supervisor))].sort();
+  const daComp = linhas.filter(
+    (c) =>
+      comps.includes(c.competencia) &&
+      (!pracasSel.size || pracasSel.has(semZero(c.praca))) &&
+      (!canaisSel.size || canaisSel.has(c.canal)),
+  );
+  // opções: as praças e supervisores que aparecem nos dados (de qualquer competência)
+  const pracasDados = new Set(linhas.map((c) => semZero(c.praca)));
+  const nomePraca = new Map(linhas.map((c) => [semZero(c.praca), c.nomePraca]));
+  const opPracas = [
+    ...PRACAS.filter(([c]) => pracasDados.has(semZero(c))).map(([c, n]) => ({ valor: semZero(c), rotulo: `${n} (${c})` })),
+    ...[...pracasDados].filter((c) => !PRACAS.some(([x]) => semZero(x) === c)).map((c) => ({ valor: c, rotulo: `${titulo(nomePraca.get(c) || c)} (${c})` })),
+  ];
+  const supervisores = [...new Set(linhas.filter((c) => comps.includes(c.competencia)).map((c) => c.supervisor))].sort();
   const mostrarSup = todosSup || supervisores.length > 1;
-  let filtradas = supervisor ? daComp.filter((c) => c.supervisor === supervisor) : daComp;
+  let filtradas = supsSel.size ? daComp.filter((c) => supsSel.has(c.supervisor)) : daComp;
   if (q) filtradas = filtradas.filter((c) => c.vendedor.toUpperCase().includes(q) || c.codVendedor.includes(q));
 
   // metas: linha do supervisor; se não tiver, a linha PADRÃO
-  const metaDe = (sup: string) => {
+  const metaDe = (sup: string): Record<Parc, number> => {
     const m = rel.metas.find((x) => apelidar(x.supervisor) === sup) || rel.metas.find((x) => /PADR/.test(x.supervisor));
-    return { m2: m?.meta2 || 0, m3: m?.meta3 || 0 };
+    return { "2": m?.meta2 || 0, "3": m?.meta3 || 0, "4": m?.meta4 || 0 };
   };
-  const somar = (ls: (ConfVend & { supervisor: string })[], chave: (c: ConfVend & { supervisor: string }) => string) => {
+  type L = (typeof filtradas)[number];
+  const somar = (ls: L[], chave: (c: L) => string) => {
     const m = new Map<string, Linha>();
     for (const c of ls) {
       const k = chave(c);
-      const x = m.get(k) || m.set(k, { nome: k, sup: c.supervisor, p2: zero(), p3: zero() }).get(k)!;
-      const s = c.parcela === "2" ? x.p2 : x.p3;
+      const x = m.get(k) || m.set(k, { nome: k, sup: c.supervisor, p: { "2": zero(), "3": zero(), "4": zero() } }).get(k)!;
+      const s = x.p[c.parcela];
       s.novos += c.novos;
       s.conf += c.conf;
       s.contratos += c.contratos;
     }
     return [...m.values()];
   };
-  const total = somar(filtradas, () => "TOTAL")[0] || { nome: "TOTAL", sup: "", p2: zero(), p3: zero() };
-  const porSup = somar(filtradas, (c) => c.supervisor).sort((a, b) => (a.p2.novos ? 0 : 1) - (b.p2.novos ? 0 : 1) || pct(b.p2) - pct(a.p2) || b.p2.novos - a.p2.novos);
+  const total = somar(filtradas, () => "TOTAL")[0] || { nome: "TOTAL", sup: "", p: { "2": zero(), "3": zero(), "4": zero() } };
+  const porSup = somar(filtradas, (c) => c.supervisor).sort(
+    (a, b) => (a.p["2"].novos ? 0 : 1) - (b.p["2"].novos ? 0 : 1) || pct(b.p["2"]) - pct(a.p["2"]) || b.p["2"].novos - a.p["2"].novos,
+  );
   // o mesmo vendedor tem um código em cada praça: junta pelo nome
-  const semVenda = (l: Linha) => (l.p2.novos ? 0 : 1);
+  const semVenda = (l: Linha) => (l.p["2"].novos ? 0 : 1);
   const porVend = somar(filtradas, (c) => c.vendedor.toUpperCase().replace(/\s+/g, " ").trim())
-    .filter((l) => l.p2.novos || l.p3.novos)
+    .filter((l) => PARCS.some((k) => l.p[k].novos))
     .sort(
       (a, b) =>
         semVenda(a) - semVenda(b) ||
-        (ordem === "menor" ? pct(a.p2) - pct(b.p2) : pct(b.p2) - pct(a.p2)) ||
-        (ordem === "menor" ? pct(a.p3) - pct(b.p3) : pct(b.p3) - pct(a.p3)) ||
-        b.p2.novos - a.p2.novos,
+        (ordem === "menor" ? pct(a.p["2"]) - pct(b.p["2"]) : pct(b.p["2"]) - pct(a.p["2"])) ||
+        (ordem === "menor" ? pct(a.p["3"]) - pct(b.p["3"]) : pct(b.p["3"]) - pct(a.p["3"])) ||
+        b.p["2"].novos - a.p["2"].novos,
     );
 
   // meta do total: do supervisor filtrado (ou do único da equipe); senão a PADRÃO
-  const supMeta = supervisor || (supervisores.length === 1 ? supervisores[0] : "");
+  const supMeta = supsSel.size === 1 ? [...supsSel][0] : supervisores.length === 1 ? supervisores[0] : "";
   const metaTotal = metaDe(supMeta);
-  const temMeta = rel.metas.some((m) => m.meta2 || m.meta3);
+  const temMeta = rel.metas.some((m) => m.meta2 || m.meta3 || m.meta4);
 
-  const venda2 = comp ? mesBR(somaMes(comp, -2)) : "";
-  const venda3 = comp ? mesBR(somaMes(comp, -3)) : "";
-  const link = (muda: Record<string, string>) => {
-    const p = new URLSearchParams(Object.entries({ comp, local, supervisor, q: sp.q || "", ordem, ...muda }).filter(([, v]) => v));
+  const umaComp = comps.length === 1 ? comps[0] : "";
+  const vendaDe = (parc: Parc) => (umaComp ? "vendas de " + mesBR(somaMes(umaComp, -Number(parc))) : "competências " + [...comps].sort().map(mesBR).join(", "));
+  const link = (muda: Record<string, string[]>) => {
+    const base: Record<string, string[]> = {
+      comp: compsSel,
+      praca: [...pracasSel],
+      canal: [...canaisSel],
+      sup: [...supsSel],
+      q: q ? [String(sp.q)] : [],
+      ordem: ordem === "maior" ? ["maior"] : [],
+      ...muda,
+    };
+    const p = new URLSearchParams();
+    for (const [k, vs] of Object.entries(base)) for (const v of vs) p.append(k, v);
     return `/confirmacao/indice?${p}`;
   };
   const coleta = rel.coleta;
@@ -119,7 +151,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
           <div>
             <div style={{ fontWeight: 700, color: "var(--navy)", fontSize: 15 }}>{parcela} parcela</div>
-            <div className="muted small">vendas de {venda}</div>
+            <div className="muted small">{venda}</div>
           </div>
           {meta > 0 && (
             <span className={"selo " + (bateu ? "c-verde" : "c-vermelho")} style={{ whiteSpace: "nowrap" }}>
@@ -164,14 +196,28 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
     const f = faltam(s, meta);
     return (
       <>
-        <td className="r num" data-r="Vidas">{int(s.conf)}/{int(s.novos)}</td>
-        <td className="r num" data-r="%" style={{ fontWeight: 600, color: s.novos ? (meta ? (p * 100 >= meta ? "var(--verde)" : "var(--vermelho)") : undefined) : "var(--muted)" }}>
-          {s.novos ? fmtPct(p) : "—"}
+        <td className="r num" data-r="Vidas">{s.novos ? `${int(s.conf)}/${int(s.novos)}` : "—"}</td>
+        <td className="r num" data-r="%">
+          <span style={{ fontWeight: 600, color: s.novos ? (meta ? (p * 100 >= meta ? "var(--verde)" : "var(--vermelho)") : undefined) : "var(--muted)" }}>
+            {s.novos ? fmtPct(p) : "—"}
+          </span>
+          {s.novos > 0 && f !== null && (
+            <div className="small" style={{ color: f ? "var(--vermelho)" : "var(--verde)", fontWeight: 500 }}>{f ? `faltam ${int(f)}` : "meta ✓"}</div>
+          )}
         </td>
-        {temMeta && <td className="r num" data-r="Faltam">{f === null ? "—" : f ? int(f) : "✓"}</td>}
       </>
     );
   };
+  const Cabecalho = () => (
+    <>
+      {PARCS.map((k) => (
+        <Fragment key={k}>
+          <th className="r">{k}ª · vidas</th>
+          <th className="r">{k}ª · %</th>
+        </Fragment>
+      ))}
+    </>
+  );
 
   return (
     <>
@@ -183,46 +229,41 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
         </div>
 
         <div className="secao-titulo" style={{ marginTop: 0 }}>
-          <h2>Confirmação da 2ª e 3ª parcela</h2>
+          <h2>Confirmação da 2ª, 3ª e 4ª parcela</h2>
           <span className="muted small">vidas confirmadas ÷ vidas vendidas</span>
         </div>
 
-        {!comp ? (
+        {!competencias.length ? (
           <div className="card card-pad vazio">
             O índice de confirmação aparece depois da próxima coleta do robô do Controle de Relatórios.
           </div>
         ) : (
           <>
             <div className="card card-pad">
-              <form className="filtros" action="/confirmacao/indice">
+              <form className="filtros filtros-indice" action="/confirmacao/indice">
                 <div>
                   <label>Competência</label>
-                  <select name="comp" defaultValue={comp}>
-                    {competencias.map((c) => (
-                      <option key={c} value={c}>{mesBR(c)}{c === competencias[0] ? " (atual)" : ""}</option>
-                    ))}
-                  </select>
+                  <MultiSelect
+                    name="comp"
+                    opcoes={competencias.map((c, i) => ({ valor: c, rotulo: mesBR(c) + (i === 0 ? " (atual)" : "") }))}
+                    marcados={comps}
+                    todos="Todas"
+                  />
                 </div>
                 <div>
-                  <label>Empresa</label>
-                  <select name="local" defaultValue={empresa ? local : ""}>
-                    <option value="">Todas</option>
-                    {EMPRESAS.map((e) => (
-                      <option key={e.valor} value={"e:" + e.valor}>{e.rotulo}</option>
-                    ))}
-                  </select>
+                  <label>Praças</label>
+                  <MultiSelect name="praca" opcoes={opPracas} marcados={[...pracasSel]} todos="Todas" />
                 </div>
                 {mostrarSup && (
                   <div>
                     <label>Supervisor</label>
-                    <select name="supervisor" defaultValue={supervisor}>
-                      <option value="">Todos</option>
-                      {supervisores.map((s) => (
-                        <option key={s} value={s}>{titulo(s)}</option>
-                      ))}
-                    </select>
+                    <MultiSelect name="sup" opcoes={supervisores.map((s) => ({ valor: s, rotulo: titulo(s) }))} marcados={[...supsSel]} />
                   </div>
                 )}
+                <div>
+                  <label>Individual / PIM</label>
+                  <MultiSelect name="canal" opcoes={CANAIS} marcados={[...canaisSel]} />
+                </div>
                 <div>
                   <label>Ordem dos vendedores</label>
                   <select name="ordem" defaultValue={ordem}>
@@ -232,23 +273,28 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                 </div>
                 <div>
                   <label>Buscar vendedor</label>
-                  <input name="q" defaultValue={sp.q || ""} placeholder="Nome ou código" />
+                  <input name="q" defaultValue={typeof sp.q === "string" ? sp.q : ""} placeholder="Nome ou código" />
                 </div>
-                <div style={{ display: "flex", alignItems: "end" }}>
+                <div className="filtrar">
                   <button className="btn" type="submit">Filtrar</button>
+                  <Link className="btn-sair" href="/confirmacao/indice" style={{ height: 38, display: "inline-flex", alignItems: "center" }}>Limpar</Link>
                 </div>
               </form>
               <p className="muted small" style={{ margin: "8px 2px 0" }}>
-                Competência {mesBR(comp)}: a 2ª parcela é das vendas de {venda2} e a 3ª das vendas de {venda3}. Os números mudam ao longo do mês, conforme os clientes pagam.
+                {umaComp
+                  ? `Competência ${mesBR(umaComp)}: a 2ª parcela é das vendas de ${mesBR(somaMes(umaComp, -2))}, a 3ª de ${mesBR(somaMes(umaComp, -3))} e a 4ª de ${mesBR(somaMes(umaComp, -4))}.`
+                  : `Somando as competências ${[...comps].sort().map(mesBR).join(", ")}.`}{" "}
+                Os números mudam ao longo do mês, conforme os clientes pagam.
               </p>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 12, marginTop: 14 }}>
-              <Cartao parcela="2ª" s={total.p2} meta={metaTotal.m2} venda={venda2} />
-              <Cartao parcela="3ª" s={total.p3} meta={metaTotal.m3} venda={venda3} />
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginTop: 14 }}>
+              {PARCS.map((k) => (
+                <Cartao key={k} parcela={k + "ª"} s={total.p[k]} meta={metaTotal[k]} venda={vendaDe(k)} />
+              ))}
             </div>
 
-            {mostrarSup && !supervisor && porSup.length > 1 && (
+            {mostrarSup && supsSel.size !== 1 && porSup.length > 1 && (
               <>
                 <div className="secao-titulo">
                   <h2>Ranking por supervisor</h2>
@@ -260,12 +306,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                       <tr>
                         <th>#</th>
                         <th>Supervisor</th>
-                        <th className="r">2ª · vidas</th>
-                        <th className="r">2ª · %</th>
-                        {temMeta && <th className="r">2ª · faltam</th>}
-                        <th className="r">3ª · vidas</th>
-                        <th className="r">3ª · %</th>
-                        {temMeta && <th className="r">3ª · faltam</th>}
+                        <Cabecalho />
                       </tr>
                     </thead>
                     <tbody>
@@ -275,10 +316,11 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                           <tr key={l.nome}>
                             <td className="num muted" data-r="#">{i + 1}º</td>
                             <td className="lead">
-                              <Link className="nome" href={link({ supervisor: l.nome })}>{titulo(l.nome)}</Link>
+                              <Link className="nome" href={link({ sup: [l.nome] })}>{titulo(l.nome)}</Link>
                             </td>
-                            <Celulas s={l.p2} meta={m.m2} />
-                            <Celulas s={l.p3} meta={m.m3} />
+                            {PARCS.map((k) => (
+                              <Celulas key={k} s={l.p[k]} meta={m[k]} />
+                            ))}
                           </tr>
                         );
                       })}
@@ -289,25 +331,20 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
             )}
 
             <div className="secao-titulo">
-              <h2>Por vendedor{supervisor ? ` · ${titulo(supervisor)}` : ""}</h2>
+              <h2>Por vendedor{supsSel.size === 1 ? ` · ${titulo([...supsSel][0])}` : ""}</h2>
               <span className="muted small">
                 {int(porVend.length)} vendedores · {ordem === "menor" ? "menor confirmação da 2ª primeiro" : "maior confirmação da 2ª primeiro"}
               </span>
             </div>
             <div className="card tabela-wrap">
               {porVend.length === 0 ? (
-                <div className="vazio">Nenhum vendedor nesta competência.</div>
+                <div className="vazio">Nenhum vendedor com esses filtros.</div>
               ) : (
                 <table className="cartoes">
                   <thead>
                     <tr>
                       <th>Vendedor</th>
-                      <th className="r">2ª · vidas</th>
-                      <th className="r">2ª · %</th>
-                      {temMeta && <th className="r">2ª · faltam</th>}
-                      <th className="r">3ª · vidas</th>
-                      <th className="r">3ª · %</th>
-                      {temMeta && <th className="r">3ª · faltam</th>}
+                      <Cabecalho />
                     </tr>
                   </thead>
                   <tbody>
@@ -319,8 +356,9 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                             <div className="nome">{titulo(l.nome)}</div>
                             {mostrarSup && <div className="muted small">{titulo(l.sup)}</div>}
                           </td>
-                          <Celulas s={l.p2} meta={m.m2} />
-                          <Celulas s={l.p3} meta={m.m3} />
+                          {PARCS.map((k) => (
+                            <Celulas key={k} s={l.p[k]} meta={m[k]} />
+                          ))}
                         </tr>
                       );
                     })}
@@ -334,18 +372,19 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
         <div className="card card-pad" style={{ marginTop: 16 }}>
           <h3 style={{ margin: "0 0 6px" }}>Como funciona</h3>
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-            <li>Os números vêm do portal da Hapvida, de todas as praças, e são atualizados às 7h, 12h e 15h.</li>
+            <li>Os números vêm do portal da Hapvida, de todas as praças (individual e PIM), e são atualizados às 9h e às 17h, logo depois do sistema da Hapvida.</li>
             <li>
-              <b>% de confirmação</b> = vidas confirmadas ÷ vidas vendidas. Na competência de um mês, a 2ª parcela é das vendas de 2 meses antes e a 3ª das vendas de 3 meses antes.
+              <b>% de confirmação</b> = vidas confirmadas ÷ vidas vendidas. Na competência de um mês, a 2ª parcela é das vendas de 2 meses antes, a 3ª de 3 meses antes e a 4ª de 4 meses antes.
             </li>
             {temMeta && <li><b>Faltam</b>: quantas vidas ainda precisam confirmar para chegar à meta do supervisor.</li>}
+            <li>Nos filtros dá para marcar várias opções (por exemplo, duas competências ou três praças); sem nada marcado, entram todas.</li>
           </ul>
         </div>
 
         <div className="rodape-info">
           <span>
             {coleta?.em
-              ? "Atualizado em " + new Date(coleta.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · atualiza às 7h, 12h e 15h"
+              ? "Atualizado em " + new Date(coleta.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · atualiza às 9h e às 17h"
               : ""}
           </span>
         </div>
