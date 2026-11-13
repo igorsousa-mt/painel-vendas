@@ -1,0 +1,50 @@
+"use client";
+// Campo de filtro com várias opções marcáveis (vai no formulário como name=valor repetido).
+import { useEffect, useRef, useState } from "react";
+
+export default function MultiSelect({
+  name,
+  opcoes,
+  marcados,
+  todos = "Todos",
+}: {
+  name: string;
+  opcoes: { valor: string; rotulo: string }[];
+  marcados: string[];
+  todos?: string;
+}) {
+  const [sel, setSel] = useState<string[]>(marcados);
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => setSel(marcados), [marcados.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const fora = (e: MouseEvent) => {
+      if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false;
+    };
+    document.addEventListener("click", fora);
+    return () => document.removeEventListener("click", fora);
+  }, []);
+  const troca = (v: string) => setSel((s) => (s.includes(v) ? s.filter((x) => x !== v) : [...s, v]));
+  const resumo =
+    sel.length === 0 || sel.length === opcoes.length
+      ? todos
+      : sel.length === 1
+        ? opcoes.find((o) => o.valor === sel[0])?.rotulo || sel[0]
+        : `${sel.length} selecionados`;
+  return (
+    <details className="multi" ref={ref}>
+      <summary title={sel.map((v) => opcoes.find((o) => o.valor === v)?.rotulo || v).join(", ")}>{resumo}</summary>
+      <div className="multi-painel">
+        <div className="multi-acoes">
+          <button type="button" onClick={() => setSel(opcoes.map((o) => o.valor))}>Marcar todos</button>
+          <button type="button" onClick={() => setSel([])}>Limpar</button>
+        </div>
+        {opcoes.map((o) => (
+          <label key={o.valor}>
+            <input type="checkbox" name={name} value={o.valor} checked={sel.includes(o.valor)} onChange={() => troca(o.valor)} />
+            {o.rotulo}
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
