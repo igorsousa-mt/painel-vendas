@@ -29,7 +29,7 @@ export const STATUS: Record<StatusKey, { label: string; cor: string; ajuda: stri
   repique: { label: "Repique", cor: "rosa", ajuda: "Repique" },
 };
 
-export type FonteKey = "ind_ne" | "pim_sp" | "ind_sp" | "vit_pim" | "vit_ind";
+export type FonteKey = "ind_ne" | "pim_sp" | "pme_sp" | "ind_sp" | "vit_pim" | "vit_ind";
 
 // na lista de lançamentos: Individual, PIM SP e Individual SP primeiro; vitalício por último
 const vitalicioPorUltimo = (f: FonteKey) => (f === "vit_pim" || f === "vit_ind" ? 1 : 0);
@@ -37,6 +37,7 @@ const vitalicioPorUltimo = (f: FonteKey) => (f === "vit_pim" || f === "vit_ind" 
 export const FONTES: Record<FonteKey, { label: string; curto: string; grupo: string }> = {
   ind_ne: { label: "Individual – 1ª parcela", curto: "Individual", grupo: "1 Parcela do Vendedor" },
   pim_sp: { label: "PIM SP", curto: "PIM SP", grupo: "NDI SP" },
+  pme_sp: { label: "PME SP", curto: "PME SP", grupo: "NDI SP" },
   ind_sp: { label: "Individual SP", curto: "Individual SP", grupo: "NDI SP" },
   vit_pim: { label: "Vitalício PIM", curto: "Vitalício PIM", grupo: "NDI SP" },
   vit_ind: { label: "Vitalício Individual", curto: "Vitalício IND", grupo: "NDI SP" },
@@ -274,6 +275,75 @@ export function marcarParcelasPim(lancamentos: Lancamento[], pimInfo: Lancamento
     if (!m?.size) continue;
     l.parcelasPim = [...m].sort((a, b) => a[0] - b[0]).map(([n, paga]) => `${n}:${paga ? "paga" : "pendente"}`).join(",");
   }
+}
+
+/**
+ * PME SP (aba MPE SP): uma linha por vida, no layout da aba PIM. O pagamento ao vendedor é por empresa e parcela:
+ * VL PAGO (lançado na 1ª linha do lote) ou, sem ele, o VL BASE das vidas × o % do status ("PAGO 50%").
+ * Vira um lançamento por empresa + parcela, como o PIM SP; as bolinhas de parcela vêm das próprias linhas.
+ */
+export function montarMpe(rows: string[][]): Lancamento[] {
+  if (rows.length < 2) return [];
+  const col = colunas(rows[0]);
+  type G = { linha: number; empresa: string; cdEmp: string; parcela: string; vendedor: string; codVend: string; sup: string; filial: string; base: number; pago: number; status: string; venc: string; dtPg: string; vidas: number };
+  const grupos = new Map<string, G>();
+  rows.slice(1).forEach((r, n) => {
+    const g = col(r);
+    const usuario = g("CD USUARIO");
+    const cdEmp = (g("CD EMPRESA") || usuario.slice(0, 5)).trim().toUpperCase();
+    if (!cdEmp || !g("VENDEDOR")) return;
+    const parcela = g("PARCELA") || "1";
+    const k = `${cdEmp}|${parcela}`;
+    const x =
+      grupos.get(k) ||
+      grupos.set(k, { linha: n + 2, empresa: g("EMPRESA"), cdEmp, parcela, vendedor: g("VENDEDOR"), codVend: g("CD VENDEDOR"), sup: g("SUPERVISOR"), filial: g("FILIAL"), base: 0, pago: 0, status: "", venc: "", dtPg: "", vidas: 0 }).get(k)!;
+    x.base += parseNum(g("VL BASE"));
+    x.pago += parseNum(g("VL PAGO"));
+    x.vidas++;
+    x.status ||= g("STATUS DE PGTO");
+    x.venc ||= parseData(g("VENCIMENTO"));
+    x.dtPg ||= parseData(g("DATA DE PGTO"));
+  });
+  const parcelasEmp = new Map<string, Map<number, boolean>>();
+  for (const x of grupos.values()) {
+    const m = parcelasEmp.get(x.cdEmp) || parcelasEmp.set(x.cdEmp, new Map()).get(x.cdEmp)!;
+    const n = parseInt(x.parcela, 10);
+    if (Number.isFinite(n)) m.set(n, (m.get(n) || false) || statusNdi(x.status) === "pago");
+  }
+  return [...grupos.values()].map((x) => {
+    const st = statusNdi(x.status);
+    const pct = Number((x.status.match(/(\d+)\s*%/) || [])[1]) || 100;
+    const valor = x.pago || Math.round(x.base * pct) / 100;
+    const data = x.dtPg || x.venc;
+    const m = parcelasEmp.get(x.cdEmp)!;
+    return {
+      id: `pme_sp${x.linha}`,
+      fonte: "pme_sp" as FonteKey,
+      contrato: x.cdEmp,
+      cliente: x.empresa,
+      empresa: `${x.vidas} vida${x.vidas === 1 ? "" : "s"}`,
+      cpf: "",
+      vendedor: x.vendedor,
+      codVendedor: x.codVend,
+      supervisor: norm(x.sup),
+      filial: x.filial || "NDI SP",
+      parcela: x.parcela,
+      percentual: `${pct}%`,
+      valorBase: x.base,
+      valor,
+      valorPago: st === "pago" ? valor : 0,
+      dataVenda: data,
+      mes: data.slice(0, 7),
+      dataPgto: st === "pago" ? x.dtPg : "",
+      dataPrevista: st === "pago" ? "" : x.dtPg,
+      status: st,
+      statusTexto: x.status,
+      repique: false,
+      parcela2: "nao_prevista" as Parcela,
+      parcela3: "nao_prevista" as Parcela,
+      parcelasPim: [...m].sort((a, b) => a[0] - b[0]).map(([n, paga]) => `${n}:${paga ? "paga" : "pendente"}`).join(","),
+    };
+  });
 }
 
 /** ADIANT. PIM e ADIANT. IND. */
@@ -531,6 +601,7 @@ const COL_PAGAMENTOS = ["Transferencia", "Data Status", "Supervisor", "Valor Ven
 const COL_PGTOS150 = ["Contrato", "Cod. Vendedor", "2ª PARCELA", "VALOR 2", "3ª PARCELA", "VALOR 3", "Status 2ª", "Status 3ª", "Data Venda", "CPF",
   "Cliente", "Vendedor", "Supervisor", "Filial", "Valor Contrato", "%", "DT. PGTO 1ª", "PERIODO 2", "DT. PGTO 2ª", "PERIODO 3", "DT. PGTO 3ª", "4ª PARCELA", "PERIODO 4"];
 const COL_NDI = ["VENDEDOR", "CD USUARIO", "STATUS DE PGTO", "STATUS PG", "VENCIMENTO", "VL COMISSAO", "VL PAGO", "EMPRESA", "NM USUARIO", "CD VENDEDOR", "SUPERVISOR", "FILIAL", "PARCELA", "%", "VL BASE", "DATA DE PGTO", "DT PG 8ª", "REPIQUE/USUARIO ANT."];
+const COL_MPE = [...COL_NDI, "CD EMPRESA"];
 const COL_ADT = ["SUPERVISOR", "VENDEDOR", "CD USUARIO", "NM USUARIO", "VL PAGO", "VL TOTAL", "50%", "REPIQUE", "DATA DE PGTO"];
 
 async function carregar(): Promise<Cache> {
@@ -538,7 +609,7 @@ async function carregar(): Promise<Cache> {
   const erros: string[] = [];
   const v = config.vendasSheetId;
   const s = config.ndiSheetId;
-  const [mapaApelidos, est, [pag, p150], [pim, vpim, vind, apim, aind, per]] = await Promise.all([
+  const [mapaApelidos, est, [pag, p150], [pim, vpim, vind, apim, aind, per], [mpe]] = await Promise.all([
     lerApelidos(),
     getEstornos().catch(() => ({ estornos: [] as EstornoHap[] })),
     lerAbasColunas(v, [
@@ -553,10 +624,13 @@ async function carregar(): Promise<Cache> {
       { aba: config.abaAdtInd, nomes: COL_ADT },
       { aba: config.abaPericia, nomes: COL_NDI },
     ], erros),
+    // PME SP em leitura separada: se a aba mudar de nome, as outras de SP continuam aparecendo
+    lerAbasColunas(s, [{ aba: config.abaMpe, nomes: COL_MPE }], []),
   ]);
   const lancamentos = [
     ...montarPagamentos(pag, p150),
     ...montarAdiantamento(apim, "pim_sp"),
+    ...montarMpe(mpe),
     ...montarAdiantamento(aind, "ind_sp"),
     ...montarNdi(vpim, "vit_pim"),
     ...montarNdi(vind, "vit_ind"),
