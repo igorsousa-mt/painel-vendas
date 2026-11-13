@@ -11,6 +11,7 @@ export const config = {
   ndiSheetId: process.env.NDI_SHEET_ID || "1XKIldZLkxG52KOGAivfOHCsgqUOCnV8ML9m7Uo9IMDA",
   abaPim: process.env.ABA_PIM || "PIM 2025/26",
   abaPericia: process.env.ABA_PERICIA || "PERICIA 2025/26",
+  abaMpe: process.env.ABA_MPE || "MPE SP",
   abaVitPim: process.env.ABA_VIT_PIM || "VITALICIO PIM",
   abaVitInd: process.env.ABA_VIT_IND || "VITALICIO IND",
   abaAdtPim: process.env.ABA_ADT_PIM || "ADIANT. PIM",
