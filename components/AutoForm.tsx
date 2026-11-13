@@ -9,7 +9,7 @@ export default function AutoForm({ children, className }: { children: React.Reac
   const [pendente, start] = useTransition();
   const enviar = (form: HTMLFormElement) => {
     const p = new URLSearchParams();
-    for (const [k, v] of new FormData(form).entries()) if (v) p.set(k, String(v));
+    for (const [k, v] of new FormData(form).entries()) if (v) p.append(k, String(v));
     start(() => router.push(`${window.location.pathname}?${p}`));
   };
   return (
