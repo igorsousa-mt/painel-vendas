@@ -199,7 +199,7 @@ export default async function Conferencia({ searchParams }: { searchParams: Prom
 
         <div className="rodape-info">
           <span>
-            {coleta ? `Atualizado em ${new Date(coleta.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} · atualiza às 7h, 12h e 15h` : ""}
+            {coleta ? `Atualizado em ${new Date(coleta.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} · atualiza às 9h e às 17h` : ""}
           </span>
         </div>
       </main>
