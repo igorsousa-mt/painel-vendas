@@ -10,7 +10,7 @@ async function sair() {
   redirect("/login");
 }
 
-export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "conferencia" | "usuarios" }) {
+export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "auditoria" | "conferencia" | "usuarios" }) {
   return (
     <header className="topo">
       <div className="topo-in">
@@ -22,10 +22,11 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
         </Link>
         <nav>
           {podeVer(sessao, "pagamentos") && <Link href="/" className={ativo === "painel" ? "ativo" : ""}>Pagamentos</Link>}
+          {podeVer(sessao, "producao") && <Link href="/producao" className={ativo === "producao" ? "ativo" : ""}>Produção</Link>}
           {podeVer(sessao, "confirmacao") && <Link href="/confirmacao/indice" className={ativo === "confirmacao" ? "ativo" : ""}>Confirmação</Link>}
           {podeVer(sessao, "inadimplencia") && <Link href="/inadimplencia" className={ativo === "inadimplencia" ? "ativo" : ""}>Inadimplência</Link>}
-          {podeVer(sessao, "producao") && <Link href="/producao" className={ativo === "producao" ? "ativo" : ""}>Produção</Link>}
           {podeVer(sessao, "andamento") && <Link href="/andamento" className={ativo === "andamento" ? "ativo" : ""}>Em andamento</Link>}
+          {podeVer(sessao, "auditoria") && <Link href="/auditoria" className={ativo === "auditoria" ? "ativo" : ""}>Auditoria</Link>}
           {podeVer(sessao, "conferencia") && <Link href="/conferencia" className={ativo === "conferencia" ? "ativo" : ""}>Controle de Relatórios</Link>}
           {podeVer(sessao, "acessos") && <Link href="/admin/usuarios" className={ativo === "usuarios" ? "ativo" : ""}>Acessos</Link>}
         </nav>
