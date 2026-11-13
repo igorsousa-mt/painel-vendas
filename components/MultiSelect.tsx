@@ -7,11 +7,13 @@ export default function MultiSelect({
   opcoes,
   marcados,
   todos = "Todos",
+  vazio,
 }: {
   name: string;
   opcoes: { valor: string; rotulo: string }[];
   marcados: string[];
   todos?: string;
+  vazio?: string; // texto quando não há opções para listar
 }) {
   const [sel, setSel] = useState<string[]>(marcados);
   const ref = useRef<HTMLDetailsElement>(null);
@@ -35,9 +37,10 @@ export default function MultiSelect({
       <summary title={sel.map((v) => opcoes.find((o) => o.valor === v)?.rotulo || v).join(", ")}>{resumo}</summary>
       <div className="multi-painel">
         <div className="multi-acoes">
-          <button type="button" onClick={() => setSel(opcoes.map((o) => o.valor))}>Marcar todos</button>
+          {opcoes.length > 0 && <button type="button" onClick={() => setSel(opcoes.map((o) => o.valor))}>Marcar todos</button>}
           <button type="button" onClick={() => setSel([])}>Limpar</button>
         </div>
+        {!opcoes.length && <div className="muted small" style={{ padding: "6px 8px", whiteSpace: "normal" }}>{vazio || "Nada para escolher"}</div>}
         {opcoes.map((o) => (
           <label key={o.valor}>
             <input type="checkbox" name={name} value={o.valor} checked={sel.includes(o.valor)} onChange={() => troca(o.valor)} />
