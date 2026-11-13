@@ -105,38 +105,58 @@ async function coletarPraca(codigo, senha, inicio, fim) {
   }
   // Índice de confirmação por vendedor, das últimas COMPETENCIAS competências (a atual e as anteriores), parcelas 2, 3 e 4,
   // de dois relatórios: o individual (Confirmação Parcelas Vendedor, "sem usuários") e o empresarial PIM (o mesmo, por Canal).
-  const resumo = [];
+  const tarefas = [];
   for (let k = 0; k < COMPETENCIAS; k++) {
     const comp = mesMais(hojeSP, -k);
-    for (const parc of ["2", "3", "4"]) {
-      const venda = mesMais(comp, -Number(parc));
-      const ini = dd(venda);
-      const fimMes = dd(new Date(venda.getFullYear(), venda.getMonth() + 1, 0));
-      for (const canal of ["IND", "PIM"]) {
-        let html = "";
-        try {
-          html =
-            canal === "IND"
-              ? await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "0", wdataInicio: ini, wdataFim: fimMes })
-              : await relatorio(sess, codigo, "AdmResultConfParcPorVendCanal", { vtpTipo: "0", wnumParc: parc, p_canal_venda: "1", wdataInicio: ini, wdataFim: fimMes });
-        } catch (e) {
-          if (canal === "IND") throw e;
-          continue; // praça sem venda PIM (ou relatório indisponível): segue
-        }
-        if (AMOSTRA && !amostrou.has(canal)) {
-          amostrou.add(canal);
-          console.log(`[amostra ${canal} ${codigo} parc ${parc}] ` + linhasTabela(html).slice(0, 14).map((c) => c.join(" ¦ ")).join(" // "));
-        }
-        for (const c of linhasTabela(html)) {
-          if (c.some(ehUsuario)) continue;
-          // linha do vendedor: Cod | Vendedor | Usu. Novos | Usu. Conf. | Cont. Conf. | Ct(%) | Us(%)
-          if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "") && /^\d+$/.test(c[3] || "")) {
-            resumo.push([codigo, nome, parc, ym(venda), ym(comp), c[0], c[1], c[2], c[3], c[4], c[5], c[6], canal]);
-          }
-        }
+    for (const parc of ["2", "3", "4"]) for (const canal of ["IND", "PIM"]) tarefas.push({ comp, parc, canal });
+  }
+  const umaTarefa = async ({ comp, parc, canal }) => {
+    const venda = mesMais(comp, -Number(parc));
+    const ini = dd(venda);
+    const fimMes = dd(new Date(venda.getFullYear(), venda.getMonth() + 1, 0));
+    let html = "";
+    try {
+      html =
+        canal === "IND"
+          ? await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "0", wdataInicio: ini, wdataFim: fimMes })
+          : await relatorio(sess, codigo, "AdmResultConfParcPorVendCanal", { vtpTipo: "0", wnumParc: parc, p_canal_venda: "1", wdataInicio: ini, wdataFim: fimMes });
+    } catch (e) {
+      if (canal === "IND") throw e;
+      return []; // praça sem venda PIM (ou relatório indisponível): segue
+    }
+    // vários relatórios saem ao mesmo tempo na mesma sessão: confere se veio o período pedido
+    const periodo = (texto(html).match(/PER.ODO:\s*(\d{2}\/\d{2}\/\d{4})/i) || [])[1];
+    if (periodo && periodo !== ini) throw new Error(`confirmação ${canal} ${parc}ª: veio o período ${periodo} no lugar de ${ini}`);
+    if (AMOSTRA && !amostrou.has(canal)) {
+      amostrou.add(canal);
+      console.log(`[amostra ${canal} ${codigo} parc ${parc}] ` + linhasTabela(html).slice(0, 14).map((c) => c.join(" ¦ ")).join(" // "));
+    }
+    const out = [];
+    for (const c of linhasTabela(html)) {
+      if (c.some(ehUsuario)) continue;
+      // linha do vendedor: Cod | Vendedor | Usu. Novos | Usu. Conf. | Cont. Conf. | Valor | Ct(%) | Us(%)
+      if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "") && /^\d+$/.test(c[3] || "")) {
+        out.push([codigo, nome, parc, ym(venda), ym(comp), c[0], c[1], c[2], c[3], c[4], c[c.length - 2], c[c.length - 1], canal]);
       }
     }
-  }
+    return out;
+  };
+  // 3 relatórios por vez (as praças grandes, como Matriz e SP, levam vários minutos em cada um)
+  const resumo = [];
+  const filaT = [...tarefas];
+  let falha = null;
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      while (filaT.length && !falha) {
+        try {
+          resumo.push(...(await umaTarefa(filaT.shift())));
+        } catch (e) {
+          falha = e; // para a praça; o laço principal tenta a praça de novo
+        }
+      }
+    }),
+  );
+  if (falha) throw falha;
   return { contratos, parcelas, resumo };
 }
 
