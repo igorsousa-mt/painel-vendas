@@ -4,6 +4,7 @@ import { encerrarSessao, podeVer, nomePerfil } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { LOGO, ICONE } from "./logos";
 import TemaBotao from "./TemaBotao";
+import MenuUsuario from "./MenuUsuario";
 
 async function sair() {
   "use server";
@@ -32,14 +33,8 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
           {podeVer(sessao, "acessos") && <Link href="/admin/usuarios" className={ativo === "usuarios" ? "ativo" : ""}>Acessos</Link>}
         </nav>
         <div className="usuario">
-          <span className="quem">
-            <b>{sessao.nome || sessao.login}</b> · {nomePerfil(sessao.perfil)}
-          </span>
           <TemaBotao />
-          <Link href="/senha" className="small" title="Trocar minha senha">Trocar senha</Link>
-          <form action={sair}>
-            <button className="btn-sair" type="submit" title="Sair">Sair</button>
-          </form>
+          <MenuUsuario nome={sessao.nome || sessao.login} perfil={nomePerfil(sessao.perfil)} sair={sair} />
         </div>
       </div>
     </header>
