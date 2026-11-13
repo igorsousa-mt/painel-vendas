@@ -198,8 +198,8 @@ export async function exigirSessao(): Promise<Sessao> {
 }
 
 // telas de cada perfil (master vê todas; gerente e supervisor, todas menos Controle de Relatórios e Acessos)
-export type Tela = "pagamentos" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "conferencia" | "acessos";
-const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "conferencia"];
+export type Tela = "pagamentos" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "auditoria" | "conferencia" | "acessos";
+const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "auditoria", "conferencia"];
 export function podeVer(s: Sessao, t: Tela) {
   if (s.perfil === "master") return true;
   if (s.perfil === "cobranca") return TELAS_COBRANCA.includes(t);
