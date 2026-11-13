@@ -84,7 +84,7 @@ a:hover { text-decoration: underline; }
 .mu-nome { display: flex; flex-direction: column; line-height: 1.1; max-width: 150px; }
 .mu-nome b { color: var(--navy); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mu-nome small { color: var(--muted); font-size: 11px; }
-.mu-seta { color: var(--muted); font-size: 11px; }
+.mu-seta { color: var(--muted); font-size: 14px; line-height: 1; }
 .mu-painel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 200px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sombra-pop); padding: 6px; }
 .mu-quem { padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; display: flex; flex-direction: column; }
 .mu-quem b { color: var(--navy); font-size: 13.5px; }
@@ -384,5 +384,5 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-2); }
 }
 
 /* botão de tema (topo) */
-.btn-tema { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 10px; height: 31px; min-width: 34px; padding: 0 8px; font-size: 15px; line-height: 1; cursor: pointer; display: inline-grid; place-items: center; }
+.btn-tema { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 999px; height: 36px; min-width: 36px; padding: 0 8px; font-size: 15px; line-height: 1; cursor: pointer; display: inline-grid; place-items: center; }
 .btn-tema:hover { border-color: var(--brand-2); }
