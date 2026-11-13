@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useTransition } from "react";
+import MultiSelect from "./MultiSelect";
 
 type Opcao = { valor: string; rotulo: string };
 
@@ -10,7 +11,7 @@ export default function FiltrosForm(props: {
   supervisores: Opcao[] | null; // null = não mostra (supervisor com 1 só)
   vendedores: Opcao[];
   status: Opcao[];
-  valores: { periodo: string; supervisor: string; vendedor: string; status: string; q: string; origem?: string };
+  valores: { periodo: string; supervisor: string[]; vendedor: string[]; status: string[]; q: string; origem?: string[] };
   origens?: Opcao[]; // filtro de origem (ex. tela de Inadimplência)
   rota?: string; // página que recebe os filtros (padrão: Pagamentos)
   rotuloStatus?: string;
@@ -28,10 +29,13 @@ export default function FiltrosForm(props: {
       const x = sp.get(k);
       if (x) p.set(k, x);
     }
+    // trocar os supervisores limpa os vendedores (a lista de vendedores depende deles)
+    const antes = [...sp.getAll("supervisor")].sort().join("|");
+    const agora = fd.getAll("supervisor").map(String).sort().join("|");
+    const trocouSup = mudou === "supervisor" || antes !== agora;
     for (const [k, v] of fd.entries()) {
-      // trocar supervisor limpa vendedor
-      if (mudou === "supervisor" && k === "vendedor") continue;
-      if (v) p.set(k, String(v));
+      if (trocouSup && k === "vendedor") continue;
+      if (v) p.append(k, String(v));
     }
     start(() => router.push(`${props.rota || "/"}?${p.toString()}`));
   }
@@ -58,42 +62,22 @@ export default function FiltrosForm(props: {
       {props.origens && (
         <div>
           <label>Origem</label>
-          <select name="origem" defaultValue={v.origem || ""} onChange={() => enviar()}>
-            <option value="">Todas</option>
-            {props.origens.map((o) => (
-              <option key={o.valor} value={o.valor}>{o.rotulo}</option>
-            ))}
-          </select>
+          <MultiSelect name="origem" opcoes={props.origens} marcados={v.origem || []} todos="Todas" />
         </div>
       )}
       {props.supervisores && (
         <div>
           <label>Supervisor</label>
-          <select name="supervisor" defaultValue={v.supervisor} onChange={() => enviar("supervisor")}>
-            <option value="">Todos</option>
-            {props.supervisores.map((o) => (
-              <option key={o.valor} value={o.valor}>{o.rotulo}</option>
-            ))}
-          </select>
+          <MultiSelect name="supervisor" opcoes={props.supervisores} marcados={v.supervisor} />
         </div>
       )}
       <div>
         <label>Vendedor</label>
-        <select name="vendedor" defaultValue={v.vendedor} onChange={() => enviar()}>
-          <option value="">{props.vendedores.length ? "Todos" : "Todos (escolha um supervisor para listar)"}</option>
-          {props.vendedores.map((o) => (
-            <option key={o.valor} value={o.valor}>{o.rotulo}</option>
-          ))}
-        </select>
+        <MultiSelect name="vendedor" opcoes={props.vendedores} marcados={v.vendedor} vazio="Escolha um supervisor para listar os vendedores" />
       </div>
       <div>
         <label>{props.rotuloStatus || "Status"}</label>
-        <select name="status" defaultValue={v.status} onChange={() => enviar()}>
-          <option value="">Todos</option>
-          {props.status.map((o) => (
-            <option key={o.valor} value={o.valor}>{o.rotulo}</option>
-          ))}
-        </select>
+        <MultiSelect name="status" opcoes={props.status} marcados={v.status} />
       </div>
       <div style={props.supervisores ? undefined : { gridColumn: "span 2" }}>
         <label>Buscar</label>
