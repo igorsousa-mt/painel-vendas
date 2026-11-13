@@ -9,7 +9,8 @@ export const maxDuration = 60;
 export async function GET(req: Request) {
   const sessao = await getSessao();
   if (!sessao) return new Response("Não autorizado", { status: 401 });
-  const sp = Object.fromEntries(new URL(req.url).searchParams.entries());
+  const sp: Record<string, string[]> = {};
+  for (const [k, v] of new URL(req.url).searchParams) (sp[k] ??= []).push(v);
   const f = lerFiltros(sp, new Date().toISOString().slice(0, 7));
   const dados = await getDados();
   const lista = aplicar(visiveis(dados.lancamentos, sessao), f, ["pagina"]);
