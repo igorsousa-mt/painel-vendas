@@ -3,6 +3,7 @@ import type { Sessao } from "@/lib/auth";
 import { encerrarSessao, podeVer, nomePerfil } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { LOGO, ICONE } from "./logos";
+import TemaBotao from "./TemaBotao";
 
 async function sair() {
   "use server";
@@ -34,6 +35,7 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
           <span className="quem">
             <b>{sessao.nome || sessao.login}</b> · {nomePerfil(sessao.perfil)}
           </span>
+          <TemaBotao />
           <Link href="/senha" className="small" title="Trocar minha senha">Trocar senha</Link>
           <form action={sair}>
             <button className="btn-sair" type="submit" title="Sair">Sair</button>
