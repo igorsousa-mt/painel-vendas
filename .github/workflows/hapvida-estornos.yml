@@ -1,9 +1,6 @@
 name: Hapvida - estornos
 
 on:
-  schedule:
-    # toda madrugada, 2h47 (horário de Brasília)
-    - cron: "47 5 * * *"
   workflow_dispatch:
     inputs:
       completo:
