@@ -30,9 +30,9 @@ export type ParcelaHap = { praca: string; parcela: "2" | "3"; codVendedor: strin
 export type ConfVend = {
   praca: string;
   nomePraca: string;
-  parcela: "2" | "3";
+  parcela: "2" | "3" | "4";
   venda: string; // yyyy-mm das vendas
-  competencia: string; // yyyy-mm em que a parcela é confirmada (venda + 2 ou + 3)
+  competencia: string; // yyyy-mm em que a parcela é confirmada (venda + 2, + 3 ou + 4)
   codVendedor: string;
   vendedor: string;
   novos: number; // Usu. Novos (vidas vendidas)
@@ -40,9 +40,9 @@ export type ConfVend = {
   contratos: number; // Cont. Conf.
   ctPct: number;
   usPct: number;
-  tipo: string; // opção vtpTipo do relatório ("0" = a das planilhas de individual)
+  canal: "IND" | "PIM"; // individual ou empresarial (PIM)
 };
-export type MetaConf = { supervisor: string; meta2: number; meta3: number };
+export type MetaConf = { supervisor: string; meta2: number; meta3: number; meta4: number };
 export type ColetaRel = { em: string; inicio: string; fim: string; pracas: { codigo: string; nome: string; ok: boolean; contratos?: number; parcelas?: number; erro?: string }[] };
 
 // datas do webhap vêm como dd/mm/aa
@@ -106,13 +106,13 @@ async function lerRelatorios(): Promise<Cache> {
     let confirmacao: ConfVend[] = [];
     let metas: MetaConf[] = [];
     try {
-      const [cf, mt] = await batchGet(config.acessosSheetId, [`'${ABA_CONF}'!A2:M`, `'${ABA_METAS}'!A2:C`]);
+      const [cf, mt] = await batchGet(config.acessosSheetId, [`'${ABA_CONF}'!A2:M`, `'${ABA_METAS}'!A2:D`]);
       confirmacao = cf
         .filter((r) => r[5] && r[4])
         .map((r) => ({
           praca: String(r[0] || ""),
           nomePraca: String(r[1] || ""),
-          parcela: (String(r[2]) === "3" ? "3" : "2") as "2" | "3",
+          parcela: (String(r[2]) === "3" ? "3" : String(r[2]) === "4" ? "4" : "2") as "2" | "3" | "4",
           venda: String(r[3] || ""),
           competencia: String(r[4] || ""),
           codVendedor: String(r[5] || "").trim(),
@@ -122,11 +122,14 @@ async function lerRelatorios(): Promise<Cache> {
           contratos: parseNum(String(r[9] || "")),
           ctPct: parseNum(String(r[10] || "")),
           usPct: parseNum(String(r[11] || "")),
+          canal: (String(r[12] || "") === "PIM" ? "PIM" : "IND") as "IND" | "PIM",
           tipo: String(r[12] || "0"),
-        }));
+        }))
+        .filter((c) => ["0", "IND", "PIM"].includes(c.tipo)) // linhas de testes antigos ficam de fora
+        .map(({ tipo: _t, ...c }) => c);
       metas = mt
         .filter((r) => r[0])
-        .map((r) => ({ supervisor: String(r[0]).trim().toUpperCase(), meta2: parseNum(String(r[1] || "")), meta3: parseNum(String(r[2] || "")) }));
+        .map((r) => ({ supervisor: String(r[0]).trim().toUpperCase(), meta2: parseNum(String(r[1] || "")), meta3: parseNum(String(r[2] || "")), meta4: parseNum(String(r[3] || "")) }));
     } catch {}
     return (cache = { contratos, parcelas, confirmacao, metas, coleta, em: Date.now() });
   } catch (e) {
@@ -136,8 +139,14 @@ async function lerRelatorios(): Promise<Cache> {
   }
 }
 
+const somaMesYm = (ym: string, n: number) => {
+  const [y, m] = ym.split("-").map(Number);
+  const t = y * 12 + (m - 1) + n;
+  return Math.floor(t / 12) + "-" + String((t % 12) + 1).padStart(2, "0");
+};
+
 /** Grava o resultado do robô. Praças que falharam mantêm as linhas da coleta anterior. */
-export async function gravarRelatorios(d: { coletadoEm: string; inicio: string; fim: string; pracas: ColetaRel["pracas"]; contratos: string[][]; parcelas: string[][]; confirmacao?: string[][] }) {
+export async function gravarRelatorios(d: { coletadoEm: string; inicio: string; fim: string; pracas: ColetaRel["pracas"]; contratos: string[][]; parcelas: string[][]; confirmacao?: string[][]; compsColetadas?: string[] }) {
   const id = config.acessosSheetId;
   await garantirAba(id, ABA_CONTR);
   await garantirAba(id, ABA_PARC);
@@ -157,11 +166,17 @@ export async function gravarRelatorios(d: { coletadoEm: string; inicio: string; 
   let nConf = 0;
   if (Array.isArray(d.confirmacao)) {
     await garantirAba(id, ABA_CONF);
-    let mF: string[][] = [];
-    if (falharam.size) {
-      const [f] = await batchGet(id, [`'${ABA_CONF}'!A2:M`]);
-      mF = f.filter((r) => falharam.has(String(r[0])));
-    }
+    // mantém: praças que falharam e as competências que o robô não releu (o histórico vai se acumulando, até 18 meses)
+    const relidas = new Set(d.compsColetadas || []);
+    const limite = [...relidas].sort()[0] ? somaMesYm([...relidas].sort()[0], -15) : "";
+    const [f] = await batchGet(id, [`'${ABA_CONF}'!A2:M`]);
+    const mF = f.filter((r) => {
+      const tipo = String(r[12] || "0");
+      if (!["0", "IND", "PIM"].includes(tipo)) return false; // linhas de testes antigos
+      if (falharam.has(String(r[0]))) return true;
+      const comp = String(r[4] || "");
+      return relidas.size > 0 && !relidas.has(comp) && comp >= limite;
+    });
     await clearRange(id, `'${ABA_CONF}'!A:M`);
     await updateRange(id, `'${ABA_CONF}'!A1`, [CAB_CONF, ...fix(CAB_CONF, d.confirmacao), ...mF]);
     nConf = d.confirmacao.length;
