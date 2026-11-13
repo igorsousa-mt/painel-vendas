@@ -2,10 +2,9 @@ name: Hapvida - relatórios
 
 on:
   schedule:
-    # 7h17, 11h47 e 14h47 (horário de Brasília), para estar pronto no começo do expediente, ao meio-dia e às 15h
-    - cron: "17 10 * * *"
-    - cron: "47 14 * * *"
-    - cron: "47 17 * * *"
+    # 9h20 e 17h20 (horário de Brasília): logo depois das atualizações do sistema da Hapvida (9h e 17h)
+    - cron: "20 12 * * *"
+    - cron: "20 20 * * *"
   workflow_dispatch:
     inputs:
       sondar:
@@ -34,3 +33,4 @@ jobs:
           HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
           SONDAR: ${{ inputs.sondar && '1' || '' }}
+          AMOSTRA: "1"
