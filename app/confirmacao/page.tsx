@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
 import { getDados } from "@/lib/data";
-import { daEquipe, filtrarPeriodo } from "@/lib/consulta";
+import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
 import { montarConfirmacoes, STATUS_CONF, mesReferencia, somaMes, hoje, type StatusConf, type Confirmacao } from "@/lib/cobranca";
 import { brl, brlCurto, int, dataBR, mesBR, titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
@@ -36,9 +36,10 @@ function Parcelas({ c }: { c: Confirmacao }) {
 
 let memo: { ref: unknown; dia: string; lista: Confirmacao[] } | null = null;
 
-export default async function Confirmacoes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function Confirmacoes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sessao = await exigirTela("confirmacao");
-  const sp = await searchParams;
+  const spTodos = await searchParams;
+  const sp = um(spTodos); // filtros de uma opção; os de várias usam multi(spTodos.x)
   const dados = await getDados();
   const master = sessao.perfil === "master" || sessao.perfil === "cobranca"; // vê todas as equipes
   // o cálculo só é refeito quando os dados mudam
@@ -48,23 +49,19 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
   const mesAtual = hoje().slice(0, 7);
   const f = {
     periodo: sp.periodo || mesAtual,
-    supervisor: sp.supervisor || "",
-    vendedor: sp.vendedor || "",
-    status: (sp.status && sp.status in STATUS_CONF ? sp.status : "") as StatusConf | "",
+    supervisor: multi(spTodos.supervisor),
+    vendedor: multi(spTodos.vendedor),
+    status: multi(spTodos.status).filter((x): x is StatusConf => x in STATUS_CONF),
     q: (sp.q || "").trim(),
     pagina: Math.max(1, Number(sp.pagina) || 1),
   };
-  const link = (muda: Record<string, string | number>) => {
-    const m: Record<string, string> = { periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q };
-    for (const [k, v] of Object.entries(muda)) m[k] = String(v);
-    const p = new URLSearchParams(Object.entries(m).filter(([k, v]) => v && !(k === "pagina" && v === "1")));
-    return `/confirmacao${p.size ? `?${p}` : ""}`;
-  };
+  const link = (muda: Record<string, string | number | string[]>) =>
+    montarLink("/confirmacao", { periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, ...muda });
 
   const filtrar = (ls: Confirmacao[], ignorar: string[] = []) => {
     let r = ignorar.includes("periodo") ? ls : filtrarPeriodo(ls, f.periodo);
-    if (!ignorar.includes("supervisor") && f.supervisor) r = r.filter((c) => c.supervisor === f.supervisor);
-    if (!ignorar.includes("vendedor") && f.vendedor) r = r.filter((c) => c.vendedor === f.vendedor);
+    if (!ignorar.includes("supervisor") && f.supervisor.length) r = r.filter((c) => f.supervisor.includes(c.supervisor));
+    if (!ignorar.includes("vendedor") && f.vendedor.length) r = r.filter((c) => f.vendedor.includes(c.vendedor));
     if (!ignorar.includes("q") && f.q) {
       const q = f.q.toUpperCase();
       r = r.filter((c) => c.cliente.toUpperCase().includes(q) || c.contrato.toUpperCase().includes(q) || c.vendedor.toUpperCase().includes(q));
@@ -84,7 +81,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
   const supervisoresLista = [...new Set(todas.map((c) => c.supervisor).filter(Boolean))].sort();
   const mostrarSup = master || supervisoresLista.length > 1;
   const todosVend = [...new Set(filtrar(todas, ["vendedor", "q"]).map((c) => c.vendedor).filter(Boolean))].sort();
-  const vendedores = todosVend.length > 300 && !f.supervisor && !f.vendedor ? [] : todosVend;
+  const vendedores = todosVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : todosVend;
 
   const semStatus = filtrar(todas);
   const por = Object.fromEntries(ORDEM.map((k) => [k, { qtd: 0, valor: 0 }])) as Record<StatusConf, { qtd: number; valor: number }>;
@@ -98,7 +95,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
   const proximo = semStatus.filter((c) => c.status === "programado" && c.dataPgto >= hj).reduce((m, c) => (!m || c.dataPgto < m ? c.dataPgto : m), "");
 
   // ordem: programados primeiro (pela data), depois os demais pela data mais recente
-  const lista = (f.status ? semStatus.filter((c) => c.status === f.status) : semStatus).sort(
+  const lista = (f.status.length ? semStatus.filter((c) => f.status.includes(c.status)) : semStatus).sort(
     (a, b) => (b.dataPgto || b.mesCliente).localeCompare(a.dataPgto || a.mesCliente) || a.cliente.localeCompare(b.cliente),
   );
   const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
@@ -106,7 +103,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
   const itens = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
 
   // ranking
-  const agruparPorSup = mostrarSup && !f.supervisor && !f.vendedor;
+  const agruparPorSup = mostrarSup && !f.supervisor.length && !f.vendedor.length;
   const rk = new Map<string, { nome: string; sup: string; qtd: number; valor: number; pago: number; prog: number; nao: number }>();
   for (const c of semStatus) {
     const k = agruparPorSup ? c.supervisor : c.vendedor;
@@ -117,7 +114,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
     if (c.status === "programado" || c.status === "a_programar") x.prog += c.valor;
     if (c.status === "nao_entrou") x.nao++;
   }
-  const rank = f.vendedor ? [] : [...rk.values()].sort((a, b) => b.valor - a.valor);
+  const rank = f.vendedor.length === 1 ? [] : [...rk.values()].sort((a, b) => b.valor - a.valor);
 
   return (
     <>
@@ -179,9 +176,9 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
         <div className="status-grid">
           {ORDEM.map((k) => {
             const st = STATUS_CONF[k];
-            const ativo = f.status === k;
+            const ativo = f.status.length === 1 && f.status[0] === k;
             return (
-              <Link key={k} href={link({ status: ativo ? "" : k })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
+              <Link key={k} href={link({ status: ativo ? [] : [k] })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
                 <div className="t"><i className={`dot d-${st.cor}`} />{st.label}</div>
                 <div className="n num">{int(por[k].qtd)}</div>
                 <div className="v num">{brl(por[k].valor)}</div>
@@ -212,10 +209,10 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
                   {rank.slice(0, 100).map((r) => (
                     <tr key={r.nome}>
                       <td className="lead">
-                        <Link className="nome" href={agruparPorSup ? link({ supervisor: r.nome, vendedor: "" }) : link({ vendedor: r.nome })}>
+                        <Link className="nome" href={agruparPorSup ? link({ supervisor: [r.nome], vendedor: [] }) : link({ vendedor: [r.nome] })}>
                           {titulo(r.nome || "(sem nome)")}
                         </Link>
-                        {!agruparPorSup && mostrarSup && !f.supervisor && <div className="muted small">{titulo(r.sup)}</div>}
+                        {!agruparPorSup && mostrarSup && f.supervisor.length !== 1 && <div className="muted small">{titulo(r.sup)}</div>}
                       </td>
                       <td className="r num" data-r="Parcelas">{int(r.qtd)}</td>
                       <td className="r num" data-r="Comissão">{brl(r.valor)}</td>
@@ -231,7 +228,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
         )}
 
         <div className="secao-titulo">
-          <h2>Lançamentos{f.vendedor ? ` · ${titulo(f.vendedor)}` : ""}</h2>
+          <h2>Lançamentos{f.vendedor.length === 1 ? ` · ${titulo(f.vendedor[0])}` : ""}</h2>
           <span className="muted small">{int(lista.length)} encontrados</span>
         </div>
         <div className="card">
