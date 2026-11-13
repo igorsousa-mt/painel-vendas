@@ -125,7 +125,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
       <main>
         {dados.erros.map((e) => <div key={e} className="aviso erro">{e}</div>)}
         <div className="fontes">
-          <Link href="/confirmacao/indice">Índice 2ª e 3ª</Link>
+          <Link href="/confirmacao/indice">Índice 2ª, 3ª e 4ª</Link>
           <Link href="/confirmacao" className="ativo">Pagamentos ao vendedor</Link>
         </div>
         <div className="secao-titulo" style={{ marginTop: 0 }}>
