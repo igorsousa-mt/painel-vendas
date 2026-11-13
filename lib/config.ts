@@ -24,6 +24,9 @@ export const config = {
   abaUsuarios: process.env.ABA_USUARIOS || "Usuarios",
   // LIVRO 2025 (dono das empresas PIM pelo código de 5 dígitos), usado nos estornos da Hapvida
   // "PIM ESPELHO LIVRO 2023/2024/2025" (ti@amels.com.br); data/livro.json fica como reserva
+  // PLANILHA AUDITORIA (da cobrança): aba BASE AUDITORIA
+  auditoriaSheetId: process.env.AUDITORIA_SHEET_ID || "1dkwL0DSfBlZ8BWaISkWevDY2AZf8hkIxQZUOcofJRXw",
+  abaAuditoria: process.env.ABA_AUDITORIA || "BASE AUDITORIA",
   livroSheetId: process.env.LIVRO_SHEET_ID || "1UsWGJrGn8iE07WuG-1zLoh5pLhkSadlBTZClX3WmGWc",
 
   // Conta de serviço do Google (JSON inteiro em uma variável)
