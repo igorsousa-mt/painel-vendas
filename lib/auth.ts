@@ -201,7 +201,7 @@ export function podeVer(s: Sessao, t: Tela) {
   if (s.perfil === "cobranca") return TELAS_COBRANCA.includes(t);
   return t !== "conferencia" && t !== "acessos";
 }
-export const inicio = (s: Sessao) => (s.perfil === "cobranca" ? "/confirmacao" : "/");
+export const inicio = (s: Sessao) => (s.perfil === "cobranca" ? "/confirmacao/indice" : "/");
 export const nomePerfil = (p: Perfil) =>
   p === "master" ? "Master" : p === "gerente" ? "Gerente" : p === "cobranca" ? "Gerente de cobrança" : "Supervisor";
 
