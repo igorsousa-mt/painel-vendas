@@ -2,8 +2,8 @@
 //   - Relatório Analítico de Vendas por Escritório Individual (contratos processados e a situação de cada um)
 //   - Relatório de Confirmação de Parcelas por Vendedor (2ª e 3ª parcela)
 // do mês passado até hoje, e manda para o painel.
-// Também lê o índice de confirmação por vendedor (Usu. Novos / Usu. Conf.) de cada competência:
-//   2ª parcela = vendas de 2 meses antes; 3ª parcela = vendas de 3 meses antes (mesmo critério das planilhas CONFIRMAÇÃO 2ª e 3º). Só LÊ, não altera nada lá.
+// Também lê o índice de confirmação por vendedor (Usu. Novos / Usu. Conf.) de cada competência, individual e empresarial (PIM):
+//   2ª parcela = vendas de 2 meses antes; 3ª = de 3 meses antes; 4ª = de 4 meses antes. Só LÊ, não altera nada lá.
 // Usa o mesmo segredo HAPVIDA_PRACAS (codigo;senha_portal[;senha_relatorios]).
 
 const NOMES = {
@@ -45,7 +45,9 @@ function linhasTabela(html) {
 }
 
 // ---------- uma praça ----------
-const COMPETENCIAS = 4; // competência atual + 3 anteriores
+const COMPETENCIAS = 3; // competência atual + 2 anteriores (as mais antigas ficam guardadas no painel)
+const AMOSTRA = !!process.env.AMOSTRA; // mostra no log as primeiras linhas de cada relatório de confirmação
+const amostrou = new Set();
 const mesMais = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const hojeSP = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
@@ -101,28 +103,35 @@ async function coletarPraca(codigo, senha, inicio, fim) {
       }
     }
   }
-  // Índice de confirmação por vendedor, das últimas COMPETENCIAS competências (a atual e as anteriores)
+  // Índice de confirmação por vendedor, das últimas COMPETENCIAS competências (a atual e as anteriores), parcelas 2, 3 e 4,
+  // de dois relatórios: o individual (Confirmação Parcelas Vendedor, "sem usuários") e o empresarial PIM (o mesmo, por Canal).
   const resumo = [];
   for (let k = 0; k < COMPETENCIAS; k++) {
     const comp = mesMais(hojeSP, -k);
-    for (const parc of ["2", "3"]) {
+    for (const parc of ["2", "3", "4"]) {
       const venda = mesMais(comp, -Number(parc));
       const ini = dd(venda);
       const fimMes = dd(new Date(venda.getFullYear(), venda.getMonth() + 1, 0));
-      // vtpTipo "0": é o que bate com as planilhas de individual (2 e 3 trazem o mesmo; 1 dá erro)
-      for (const tipo of ["0"]) {
+      for (const canal of ["IND", "PIM"]) {
         let html = "";
         try {
-          html = await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: tipo, wnumParc: parc, wTipoRel: "1", wdataInicio: ini, wdataFim: fimMes });
+          html =
+            canal === "IND"
+              ? await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "0", wdataInicio: ini, wdataFim: fimMes })
+              : await relatorio(sess, codigo, "AdmResultConfParcPorVendCanal", { vtpTipo: "0", wnumParc: parc, p_canal_venda: "1", wdataInicio: ini, wdataFim: fimMes });
         } catch (e) {
-          if (tipo === "0") throw e;
-          continue; // opção que a praça não tem
+          if (canal === "IND") throw e;
+          continue; // praça sem venda PIM (ou relatório indisponível): segue
+        }
+        if (AMOSTRA && !amostrou.has(canal)) {
+          amostrou.add(canal);
+          console.log(`[amostra ${canal} ${codigo} parc ${parc}] ` + linhasTabela(html).slice(0, 14).map((c) => c.join(" ¦ ")).join(" // "));
         }
         for (const c of linhasTabela(html)) {
           if (c.some(ehUsuario)) continue;
           // linha do vendedor: Cod | Vendedor | Usu. Novos | Usu. Conf. | Cont. Conf. | Ct(%) | Us(%)
-          if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "")) {
-            resumo.push([codigo, nome, parc, ym(venda), ym(comp), c[0], c[1], c[2], c[3], c[4], c[5], c[6], tipo]);
+          if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "") && /^\d+$/.test(c[3] || "")) {
+            resumo.push([codigo, nome, parc, ym(venda), ym(comp), c[0], c[1], c[2], c[3], c[4], c[5], c[6], canal]);
           }
         }
       }
@@ -180,7 +189,8 @@ const inicio = dd(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1));
 const fim = dd(hoje);
 console.log(`Relatórios de ${inicio} a ${fim} em ${pracas.length} praças`);
 
-const resultado = { coletadoEm: new Date().toISOString(), inicio, fim, pracas: [], contratos: [], parcelas: [], confirmacao: [] };
+const compsColetadas = Array.from({ length: COMPETENCIAS }, (_, k) => ym(mesMais(hojeSP, -k)));
+const resultado = { coletadoEm: new Date().toISOString(), inicio, fim, pracas: [], contratos: [], parcelas: [], confirmacao: [], compsColetadas };
 const fila = [...pracas];
 // 3 praças ao mesmo tempo (a sessão do webhap vai na URL; cada resposta é conferida pelo código da praça)
 await Promise.all(
