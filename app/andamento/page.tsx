@@ -4,6 +4,8 @@ import { garantirApelidos, apelidar } from "@/lib/data";
 import { getOrcamentos, ETAPAS, type Etapa, type Orcamento } from "@/lib/hapvida";
 import { brl, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
 import Topo from "@/components/Topo";
+import MultiSelect from "@/components/MultiSelect";
+import { multi, um, montarLink } from "@/lib/consulta";
 import AutoForm from "@/components/AutoForm";
 
 export const dynamic = "force-dynamic";
@@ -19,9 +21,10 @@ function formatarFone(t: string) {
   return t;
 }
 
-export default async function Andamento({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function Andamento({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sessao = await exigirTela("andamento");
-  const sp = await searchParams;
+  const spTodos = await searchParams;
+  const sp = um(spTodos); // filtros de uma opção; os de várias usam multi(spTodos.x)
   await garantirApelidos();
   const master = sessao.perfil === "master" || sessao.perfil === "cobranca"; // vê todas as equipes
 
@@ -34,19 +37,25 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
 
   const meses = [...new Set(base.map((o) => o.mes).filter(Boolean))].sort().reverse();
   const mes = sp.mes && (sp.mes === "todos" || meses.includes(sp.mes)) ? sp.mes : meses[0] || "todos";
-  const f = { supervisor: sp.supervisor || "", praca: sp.praca || "", vendedor: sp.vendedor || "", etapa: (sp.etapa || "") as Etapa | "", busca: (sp.busca || "").trim() };
+  const f = {
+    supervisor: multi(spTodos.supervisor),
+    praca: multi(spTodos.praca),
+    vendedor: multi(spTodos.vendedor),
+    etapa: multi(spTodos.etapa).filter((e): e is Etapa => e in ETAPAS),
+    busca: (sp.busca || "").trim(),
+  };
 
   const filtrar = (ls: Orcamento[], ignorar: string[] = []) =>
     ls.filter(
       (o) =>
         (mes === "todos" || o.mes === mes) &&
-        (ignorar.includes("supervisor") || !f.supervisor || o.supervisor === f.supervisor) &&
-        (ignorar.includes("praca") || !f.praca || o.nomePraca === f.praca) &&
-        (ignorar.includes("vendedor") || !f.vendedor || o.vendedor === f.vendedor) &&
+        (ignorar.includes("supervisor") || !f.supervisor.length || f.supervisor.includes(o.supervisor)) &&
+        (ignorar.includes("praca") || !f.praca.length || f.praca.includes(o.nomePraca)) &&
+        (ignorar.includes("vendedor") || !f.vendedor.length || f.vendedor.includes(o.vendedor)) &&
         (!f.busca || `${o.orcamento} ${o.beneficiario} ${o.cpf} ${o.vendedor}`.toUpperCase().includes(f.busca.toUpperCase())),
     );
   const semEtapa = filtrar(base);
-  const linhas = f.etapa ? semEtapa.filter((o) => o.etapa === f.etapa) : semEtapa;
+  const linhas = f.etapa.length ? semEtapa.filter((o) => f.etapa.includes(o.etapa)) : semEtapa;
   const opcoes = (campo: string, get: (o: Orcamento) => string) => [...new Set(filtrar(base, [campo]).map(get).filter(Boolean))].sort();
 
   const porEtapa = Object.fromEntries(ORDEM.map((e) => [e, { qtd: 0, vidas: 0, valor: 0 }])) as Record<Etapa, { qtd: number; vidas: number; valor: number }>;
@@ -58,7 +67,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
   const emAberto = semEtapa.filter((o) => o.etapa !== "processado" && o.etapa !== "cancelado");
 
   // agrupado por supervisor (master) ou vendedor
-  const visao = master && !f.supervisor && !f.vendedor ? "supervisor" : "vendedor";
+  const visao = master && !f.supervisor.length && !f.vendedor.length ? "supervisor" : "vendedor";
   const grupos = new Map<string, { nome: string; sup: string; total: number; vidas: number; valor: number } & Record<Etapa, number>>();
   for (const o of linhas) {
     const k = visao === "supervisor" ? o.supervisor : o.vendedor;
@@ -76,12 +85,9 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
   const LIMITE = 300;
   const lista = [...linhas].sort((a, b) => (b.dataStatus || b.dataEnvio).localeCompare(a.dataStatus || a.dataEnvio));
   const listaVend = opcoes("vendedor", (o) => o.vendedor);
-  const vendOpcoes = listaVend.length > 300 && !f.supervisor ? [] : listaVend;
+  const vendOpcoes = listaVend.length > 300 && !f.supervisor.length ? [] : listaVend;
 
-  const link = (muda: Record<string, string>) => {
-    const p = new URLSearchParams(Object.entries({ mes, ...f, ...muda }).filter(([, v]) => v) as [string, string][]);
-    return `/andamento?${p}`;
-  };
+  const link = (muda: Record<string, string | string[]>) => montarLink("/andamento", { mes, ...f, ...muda });
   const coleta = orc.coleta;
   const falhas = coleta?.pracas.filter((p) => !p.ok) || [];
   const hora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -104,7 +110,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
 
         <div className="card card-pad">
           <AutoForm className="filtros">
-            <input type="hidden" name="etapa" value={f.etapa} />
+            {f.etapa.map((e) => <input key={e} type="hidden" name="etapa" value={e} />)}
             <div><label>Mês (envio)</label>
               <select name="mes" defaultValue={mes}>
                 {meses.map((m) => <option key={m} value={m}>{mesBR(m)}</option>)}
@@ -112,15 +118,12 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
               </select></div>
             {(master || sessao.supervisores.length > 1) && (
               <div><label>Supervisor</label>
-                <select name="supervisor" defaultValue={f.supervisor}><option value="">Todos</option>
-                  {opcoes("supervisor", (o) => o.supervisor).map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
+                <MultiSelect name="supervisor" opcoes={opcoes("supervisor", (o) => o.supervisor).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.supervisor} /></div>
             )}
             <div><label>Praça</label>
-              <select name="praca" defaultValue={f.praca}><option value="">Todas</option>
-                {opcoes("praca", (o) => o.nomePraca).map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
+              <MultiSelect name="praca" opcoes={opcoes("praca", (o) => o.nomePraca).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.praca} todos="Todas" /></div>
             <div><label>Vendedor</label>
-              <select name="vendedor" defaultValue={f.vendedor}><option value="">{vendOpcoes.length ? "Todos" : "Todos (escolha um supervisor)"}</option>
-                {vendOpcoes.map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
+              <MultiSelect name="vendedor" opcoes={vendOpcoes.map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.vendedor} vazio="Escolha um supervisor para listar os vendedores" /></div>
             <div><label>Buscar</label><input name="busca" defaultValue={f.busca} placeholder="Orçamento, cliente, CPF" /></div>
             <div className="acao"><button className="btn" type="submit">Filtrar</button></div>
           </AutoForm>
@@ -136,9 +139,9 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
         <div className="status-grid andamento-grid">
           {ORDEM.map((k) => {
             const st = ETAPAS[k];
-            const ativo = f.etapa === k;
+            const ativo = f.etapa.length === 1 && f.etapa[0] === k;
             return (
-              <Link key={k} href={link({ etapa: ativo ? "" : k })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.dica}>
+              <Link key={k} href={link({ etapa: ativo ? [] : [k] })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.dica}>
                 <div className="t"><i className={`dot d-${st.cor}`} />{st.label}</div>
                 <div className="n num">{int(porEtapa[k].qtd)}</div>
                 <div className="v num">{brl(porEtapa[k].valor)}</div>
@@ -167,8 +170,8 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
                   {ranking.map((r) => (
                     <tr key={r.nome}>
                       <td className="lead">
-                        <Link className="nome" href={link(visao === "supervisor" ? { supervisor: r.nome } : { vendedor: r.nome })}>{titulo(r.nome)}</Link>
-                        {visao === "vendedor" && !f.supervisor && !soEquipe && <div className="muted small">{titulo(r.sup)}</div>}
+                        <Link className="nome" href={link(visao === "supervisor" ? { supervisor: [r.nome] } : { vendedor: [r.nome] })}>{titulo(r.nome)}</Link>
+                        {visao === "vendedor" && f.supervisor.length !== 1 && !soEquipe && <div className="muted small">{titulo(r.sup)}</div>}
                       </td>
                       <td className="r num forte" data-r="Total">{int(r.total)}</td>
                       {ORDEM.map((k) => <td key={k} className="r num" data-r={ETAPAS[k].label}>{r[k] ? int(r[k]) : "—"}</td>)}
@@ -182,7 +185,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
         ) : null}
 
         <div className="secao-titulo">
-          <h2>Orçamentos{f.etapa ? ` · ${ETAPAS[f.etapa].label}` : ""}</h2>
+          <h2>Orçamentos{f.etapa.length ? ` · ${f.etapa.map((e) => ETAPAS[e].label).join(" + ")}` : ""}</h2>
           <span className="muted small">{int(lista.length)} no filtro</span>
         </div>
         <div className="card tabela-wrap">
