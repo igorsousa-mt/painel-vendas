@@ -5,6 +5,8 @@ import { getProducao, agrupar, somar, somaVazia, type LinhaProd } from "@/lib/pr
 import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
 import Topo from "@/components/Topo";
+import MultiSelect from "@/components/MultiSelect";
+import { multi, um, montarLink } from "@/lib/consulta";
 import AutoForm from "@/components/AutoForm";
 
 export const dynamic = "force-dynamic";
@@ -12,9 +14,10 @@ export const maxDuration = 60;
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
-export default async function Producao({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function Producao({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sessao = await exigirTela("producao");
-  const sp = await searchParams;
+  const spTodos = await searchParams;
+  const sp = um(spTodos); // filtros de uma opção; os de várias usam multi(spTodos.x)
   await garantirApelidos(); // nomes unificados de supervisor
   const prod = await getProducao();
   const master = sessao.perfil === "master";
@@ -33,15 +36,20 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   const ano = sp.ano && anos.includes(sp.ano) ? sp.ano : String(ref.getFullYear());
   const mes = sp.mes ?? String(ref.getMonth() + 1);
   const visao = soEquipe ? "vendedor" : sp.visao === "vendedor" || sp.visao === "supervisor" ? sp.visao : master ? "supervisor" : "vendedor";
-  const f = { classificacao: sp.classificacao || "", supervisor: sp.supervisor || "", praca: sp.praca || "", vendedor: sp.vendedor || "" };
+  const f = {
+    classificacao: multi(spTodos.classificacao),
+    supervisor: multi(spTodos.supervisor),
+    praca: multi(spTodos.praca),
+    vendedor: multi(spTodos.vendedor),
+  };
 
   const filtrar = (ls: LinhaProd[], ignorar: string[] = []) =>
     ls.filter(
       (l) =>
-        (ignorar.includes("classificacao") || !f.classificacao || l.classificacao === f.classificacao) &&
-        (ignorar.includes("supervisor") || !f.supervisor || l.supervisor === f.supervisor) &&
-        (ignorar.includes("praca") || !f.praca || l.praca === f.praca) &&
-        (ignorar.includes("vendedor") || !f.vendedor || l.vendedor === f.vendedor),
+        (ignorar.includes("classificacao") || !f.classificacao.length || f.classificacao.includes(l.classificacao)) &&
+        (ignorar.includes("supervisor") || !f.supervisor.length || f.supervisor.includes(l.supervisor)) &&
+        (ignorar.includes("praca") || !f.praca.length || f.praca.includes(l.praca)) &&
+        (ignorar.includes("vendedor") || !f.vendedor.length || f.vendedor.includes(l.vendedor)),
     );
   const doAno = base.filter((l) => l.mes.startsWith(ano));
   const doPeriodo = mes === "todos" ? doAno : doAno.filter((l) => Number(l.mes.slice(5)) === Number(mes));
@@ -56,7 +64,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   const mostrarTodos = sp.todos === "1";
   const rankingVis = mostrarTodos ? ranking : ranking.slice(0, LIMITE);
   const listaVend = opcoes("vendedor", (l) => l.vendedor);
-  const vendOpcoes = listaVend.length > 300 && !f.supervisor && !f.vendedor ? [] : listaVend;
+  const vendOpcoes = listaVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : listaVend;
   const top3 = ranking.slice(0, 3);
 
   // mês a mês (ano selecionado, mesmos filtros)
@@ -67,10 +75,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   const maxMes = Math.max(1, ...porMes.map((x) => x.v));
 
   const tkt = (total: number, vidas: number) => (vidas ? brl(total / vidas) : "—");
-  const link = (muda: Record<string, string>) => {
-    const p = new URLSearchParams(Object.entries({ ano, mes, visao, ...f, ...muda }).filter(([, v]) => v) as [string, string][]);
-    return `/producao?${p}`;
-  };
+  const link = (muda: Record<string, string | string[]>) => montarLink("/producao", { ano, mes, visao, ...f, ...muda });
 
   return (
     <>
@@ -101,19 +106,15 @@ export default async function Producao({ searchParams }: { searchParams: Promise
                 {MESES.map((n, i) => <option key={n} value={String(i + 1)}>{n}</option>)}
               </select></div>
             <div><label>Classificação</label>
-              <select name="classificacao" defaultValue={f.classificacao}><option value="">Todos</option>
-                {opcoes("classificacao", (l) => l.classificacao).map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
+              <MultiSelect name="classificacao" opcoes={opcoes("classificacao", (l) => l.classificacao).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.classificacao} /></div>
             {(master || sessao.supervisores.length > 1) && (
               <div><label>Supervisor</label>
-                <select name="supervisor" defaultValue={f.supervisor}><option value="">Todos</option>
-                  {opcoes("supervisor", (l) => l.supervisor).map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
+                <MultiSelect name="supervisor" opcoes={opcoes("supervisor", (l) => l.supervisor).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.supervisor} /></div>
             )}
             <div><label>Praça</label>
-              <select name="praca" defaultValue={f.praca}><option value="">Todos</option>
-                {opcoes("praca", (l) => l.praca).map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
+              <MultiSelect name="praca" opcoes={opcoes("praca", (l) => l.praca).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.praca} todos="Todas" /></div>
             <div><label>Vendedor</label>
-              <select name="vendedor" defaultValue={f.vendedor}><option value="">{vendOpcoes.length ? "Todos" : "Todos (escolha um supervisor)"}</option>
-                {vendOpcoes.map((o) => <option key={o} value={o}>{titulo(o)}</option>)}</select></div>
+              <MultiSelect name="vendedor" opcoes={vendOpcoes.map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.vendedor} vazio="Escolha um supervisor para listar os vendedores" /></div>
             <div className="acao"><button className="btn" type="submit">Filtrar</button></div>
           </AutoForm>
         </div>
@@ -172,11 +173,11 @@ export default async function Producao({ searchParams }: { searchParams: Promise
                   <td className="lead">
                     <span className="so-celular muted small">{i + 1}º </span>
                     {visao === "supervisor" ? (
-                      <Link className="nome" href={link({ visao: "vendedor", supervisor: r.nome })}>{titulo(r.nome)}</Link>
+                      <Link className="nome" href={link({ visao: "vendedor", supervisor: [r.nome] })}>{titulo(r.nome)}</Link>
                     ) : (
                       <span className="nome">{titulo(r.nome)}</span>
                     )}
-                    {visao === "vendedor" && !f.supervisor && !soEquipe && <div className="muted small">{titulo(r.sup)}</div>}
+                    {visao === "vendedor" && f.supervisor.length !== 1 && !soEquipe && <div className="muted small">{titulo(r.sup)}</div>}
                   </td>
                   <td className="r num" data-r="Vidas IND">{int(r.ind)}</td>
                   <td className="r num" data-r="Vidas PIM">{int(r.pim)}</td>
