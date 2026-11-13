@@ -3,6 +3,10 @@
   "crons": [
     { "path": "/api/aquecer", "schedule": "*/5 9-23 * * *" },
     { "path": "/api/aquecer", "schedule": "*/5 0-1 * * *" },
-    { "path": "/api/aquecer", "schedule": "0 2-8 * * *" }
+    { "path": "/api/aquecer", "schedule": "0 2-8 * * *" },
+    { "path": "/api/disparar?robo=relatorios", "schedule": "20 12 * * *" },
+    { "path": "/api/disparar?robo=relatorios", "schedule": "20 20 * * *" },
+    { "path": "/api/disparar?robo=orcamentos", "schedule": "5 11-23 * * 1-6" },
+    { "path": "/api/disparar?robo=estornos", "schedule": "47 5 * * *" }
   ]
 }
