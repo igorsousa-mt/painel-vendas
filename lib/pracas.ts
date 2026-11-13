@@ -36,7 +36,7 @@ const APELIDOS: Record<string, string> = {
   "NDI MINAS GERAIS": "1A5A", "BELO HORIZONTE NDI": "1A5A",
   MANAUS: "47AA", "AMELS MANAUS": "47AA",
   GOIANIA: "49A8", "AMELS GOIANIA": "49A8",
-  "RIBEIRAO PRETO": "194A",
+  "RIBEIRAO PRETO": "194A", "SAO PAULO INTERIOR": "194A", "SP INTERIOR": "194A",
   CONCEITO: "735",
   "CONCEITO 9050": "9050", "VH CONCEITO": "9050",
   JUAZEIRO: "1061",
@@ -44,7 +44,7 @@ const APELIDOS: Record<string, string> = {
   PLENITUDE: "9172",
 };
 // praças sem código no portal (só na base de produção)
-const SEM_CODIGO: Record<string, string> = { "SAO PAULO INTERIOR": "SP Interior" };
+const SEM_CODIGO: Record<string, string> = {};
 
 const porCodigo = new Map(PRACAS.map(([c, n]) => [semZero(c), [c, n] as [string, string]]));
 
