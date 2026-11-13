@@ -60,21 +60,44 @@ a:hover { text-decoration: underline; }
 }
 .topo::after { content: ""; display: block; height: 3px; background: linear-gradient(90deg, var(--sol), var(--laranja-marca) 45%, var(--sky)); }
 .topo-in {
-  max-width: 1280px; margin: 0 auto; padding: 8px 20px;
-  display: flex; align-items: center; gap: 18px;
+  max-width: none; margin: 0 auto; padding: 8px 28px;
+  display: flex; align-items: center; gap: 20px;
 }
 .marca { display: flex; align-items: center; flex: none; }
 .marca:hover { text-decoration: none; }
 .marca-logo { height: 40px; width: auto; display: block; }
 .marca-icone { display: none; height: 34px; width: 34px; }
-.topo nav { display: flex; gap: 2px; margin-left: 6px; overflow-x: auto; scrollbar-width: none; }
-.topo nav a { color: var(--muted); padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.topo nav { flex: 1; min-width: 0; display: flex; justify-content: safe center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.topo nav a { color: var(--muted); padding: 8px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background .15s, color .15s; }
 .topo nav a:hover { color: var(--navy); background: var(--brand-soft); text-decoration: none; }
 .topo nav a.ativo { background: var(--forte); color: var(--sobre-forte); }
-.topo .usuario { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); flex: none; }
-.topo .usuario b { color: var(--navy); font-weight: 700; }
+.topo .usuario { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); flex: none; }
 .btn-sair { background: var(--card); border: 1px solid var(--line); color: var(--navy); border-radius: 10px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .btn-sair:hover { border-color: var(--laranja-marca); color: var(--laranja-marca); }
+
+/* menu do usuário (topo) */
+.menu-usuario { position: relative; }
+.menu-usuario > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 3px 8px 3px 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); user-select: none; }
+.menu-usuario > summary::-webkit-details-marker { display: none; }
+.menu-usuario > summary:hover, .menu-usuario[open] > summary { border-color: var(--brand-2); }
+.menu-usuario .avatar { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--laranja-marca), var(--sol)); flex: none; }
+.mu-nome { display: flex; flex-direction: column; line-height: 1.1; max-width: 150px; }
+.mu-nome b { color: var(--navy); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-nome small { color: var(--muted); font-size: 11px; }
+.mu-seta { color: var(--muted); font-size: 11px; }
+.mu-painel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 200px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sombra-pop); padding: 6px; }
+.mu-quem { padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; display: flex; flex-direction: column; }
+.mu-quem b { color: var(--navy); font-size: 13.5px; }
+.mu-quem small { color: var(--muted); font-size: 12px; }
+.mu-painel a, .mu-painel .mu-sair { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; color: var(--text); background: none; border: 0; font: inherit; font-size: 13.5px; cursor: pointer; }
+.mu-painel a:hover, .mu-painel .mu-sair:hover { background: var(--brand-soft); text-decoration: none; }
+.mu-painel .mu-sair { color: var(--vermelho); }
+@media (max-width: 1280px) {
+  .topo-in { padding: 8px 18px; gap: 14px; }
+  .topo nav { gap: 2px; }
+  .topo nav a { padding: 7px 10px; font-size: 13.5px; }
+  .mu-nome { display: none; }
+}
 
 main { max-width: 1280px; margin: 0 auto; padding: 18px 20px 60px; }
 
@@ -243,7 +266,6 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-2); }
   .topo nav { order: 3; width: 100%; margin: 0; }
   .marca-logo { display: none; }
   .marca-icone { display: block; }
-  .topo .usuario .quem { display: none; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .kpi { padding: 12px; }
   .kpi .val { font-size: 19px; }
