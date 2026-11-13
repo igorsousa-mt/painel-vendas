@@ -4,7 +4,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { config, isDemo } from "./config";
-import { batchGet, updateRange, appendRows } from "./sheets";
+import { batchGet, updateRange } from "./sheets";
 import { norm } from "./data";
 
 export type Perfil = "master" | "gerente" | "supervisor" | "cobranca"; // gerente: vê as equipes dos supervisores dele; cobranca: todas as equipes, só nas telas de cobrança
@@ -128,7 +128,11 @@ export async function salvarUsuario(dados: {
   if (existente?.linha) {
     await updateRange(config.acessosSheetId, `'${config.abaUsuarios}'!A${existente.linha}:G${existente.linha}`, [linha]);
   } else {
-    await appendRows(config.acessosSheetId, `'${config.abaUsuarios}'!A:G`, [linha]);
+    // grava na 1ª linha livre, sempre a partir da coluna A (o "append" do Google se perdia com linhas em branco
+    // no meio da aba e jogava o usuário novo para a coluna E)
+    const [todas] = await batchGet(config.acessosSheetId, [`'${config.abaUsuarios}'!A1:K`]);
+    const prox = todas.length + 1;
+    await updateRange(config.acessosSheetId, `'${config.abaUsuarios}'!A${prox}:G${prox}`, [linha]);
   }
   cacheUsuarios = null;
 }
