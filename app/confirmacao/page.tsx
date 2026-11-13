@@ -34,12 +34,16 @@ function Parcelas({ c }: { c: Confirmacao }) {
   );
 }
 
+let memo: { ref: unknown; dia: string; lista: Confirmacao[] } | null = null;
+
 export default async function Confirmacoes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sessao = await exigirTela("confirmacao");
   const sp = await searchParams;
   const dados = await getDados();
   const master = sessao.perfil === "master" || sessao.perfil === "cobranca"; // vê todas as equipes
-  const todas = daEquipe(montarConfirmacoes(dados.contratos150), sessao);
+  // o cálculo só é refeito quando os dados mudam
+  if (!memo || memo.ref !== dados.contratos150 || memo.dia !== hoje()) memo = { ref: dados.contratos150, dia: hoje(), lista: montarConfirmacoes(dados.contratos150) };
+  const todas = daEquipe(memo.lista, sessao);
 
   const mesAtual = hoje().slice(0, 7);
   const f = {
