@@ -146,45 +146,30 @@ if (!pracas.length) {
   process.exit(1);
 }
 
-// Modo sondagem (SONDAR=1): descobre o que cada valor do filtro "tipo" do relatório de confirmação traz
-// (individual × empresa), sem gravar nada no painel.
+// Modo sondagem (SONDAR=1): lista os relatórios do menu e os campos dos formulários de confirmação, sem gravar nada.
 if (process.env.SONDAR) {
-  for (const p of pracas.filter((x) => ["156", "735"].includes(x.codigo))) {
-    const sess = await login(p.codigo, p.senha);
-    const venda = mesMais(hojeSP, -2);
-    const ini = dd(venda);
-    const fimMes = dd(new Date(venda.getFullYear(), venda.getMonth() + 1, 0));
-    for (const tipo of ["0", "1", "2", "3", "I", "E"]) {
-      try {
-        const html = await relatorio(sess, p.codigo, "AdmResultConfParcPorVend", { vtpTipo: tipo, wnumParc: "2", wTipoRel: "1", wdataInicio: ini, wdataFim: fimMes });
-        let novos = 0, conf = 0, vend = 0, usuarios = 0;
-        const amostra = [];
-        for (const c of linhasTabela(html)) {
-          const iu = c.findIndex(ehUsuario);
-          if (iu >= 0) {
-            usuarios++;
-            if (amostra.length < 3) amostra.push(c[iu]);
-            continue;
-          }
-          if (/^\d{4,8}$/.test(c[0] || "") && c.length >= 7 && /[A-Z]/i.test(c[1] || "") && /^\d+$/.test(c[2] || "")) {
-            vend++; novos += Number(c[2]) || 0; conf += Number(c[3]) || 0;
-          }
-        }
-        const cab = texto(html).slice(0, 400);
-        console.log(`[${p.codigo}] tipo=${tipo}: ${vend} vendedores, ${novos} novos, ${conf} conf, ${usuarios} usuários (ex.: ${amostra.join(", ")}) | ${cab}`);
-      } catch (e) {
-        console.log(`[${p.codigo}] tipo=${tipo}: erro ${e?.message || e}`);
-      }
-    }
-    // a página do formulário, para ver as opções do campo de tipo
-    for (const proc of ["AdmConfParcPorVend", "AdmConfParcPorVend_dyn", "ConfParcPorVend"]) {
-      try {
-        const { html } = await post(BASE + `${PKG}.${proc}`, { ...sess });
-        const sel = (html.match(/<select[\s\S]*?<\/select>/gi) || []).map((x) => x.replace(/\s+/g, " ")).join(" || ");
-        console.log(`[form ${proc}] ${sel.slice(0, 1500) || texto(html).slice(0, 300)}`);
-      } catch (e) {
-        console.log(`[form ${proc}] erro ${e?.message || e}`);
-      }
+  const p = pracas.find((x) => x.codigo === "156") || pracas[0];
+  const mascara = (s) => s.replace(/(pPessoa|pNoCache|pIdSessao)=\d+/gi, "$1=X");
+  const { url, html } = await post(BASE + "WebNewControleRelatorio.loginValidacao", { pArea: p.codigo, pLogin: "", pSenha: p.senha }, 60_000);
+  const sess = await login(p.codigo, p.senha);
+  const procs = new Set();
+  const juntar = (h) => { for (const m of h.matchAll(/webnewcontrolerelatorio\.(\w+)/gi)) procs.add(m[1]); };
+  juntar(url + " " + html);
+  for (const pr of [...procs]) {
+    if (/menu|princ|inicio|home|frame/i.test(pr)) { try { juntar((await post(BASE + `${PKG}.${pr}`, { ...sess })).html); } catch {} }
+  }
+  console.log("SONDA procs: " + [...procs].join(", "));
+  // textos dos links do menu que falam de confirmação
+  for (const m of (html.match(/<a[^>]*>[\s\S]*?<\/a>/gi) || [])) if (/confirma/i.test(m)) console.log("SONDA link: " + mascara(texto(m)) + " -> " + (mascara(m).match(/relatorio\.(\w+)/i) || [])[1]);
+  for (const pr of [...procs].filter((x) => /conf/i.test(x))) {
+    try {
+      const { html: h } = await post(BASE + `${PKG}.${pr}`, { ...sess });
+      const acao = (h.match(/<form[^>]*action=["']?([^"' >]+)/i) || [])[1] || "";
+      const inputs = [...h.matchAll(/<input[^>]*name=["']?([^"' >]+)[^>]*>/gi)].map((m) => m[1] + "=" + ((m[0].match(/value=["']?([^"'>]*)/i) || [])[1] || "")).filter((x) => !/pPessoa|pNoCache|pIdSessao/i.test(x));
+      const sels = [...h.matchAll(/<select[^>]*name=["']?([^"' >]+)[^>]*>([\s\S]*?)<\/select>/gi)].map((m) => m[1] + "[" + [...m[2].matchAll(/<option[^>]*value=["']?([^"' >]*)["']?[^>]*>([^<]*)/gi)].map((o) => o[1] + ":" + o[2].trim()).join(" | ") + "]");
+      console.log(`SONDA form ${pr}: titulo=${texto(h).slice(0, 80)} | action=${mascara(acao)} | inputs=${inputs.join(", ")} | selects=${sels.join(" ; ")}`);
+    } catch (e) {
+      console.log(`SONDA form ${pr}: erro ${e?.message || e}`);
     }
   }
   process.exit(0);
