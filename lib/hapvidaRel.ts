@@ -56,9 +56,20 @@ export function dataCurta(s: string) {
 type Cache = { contratos: ContratoHap[]; parcelas: ParcelaHap[]; confirmacao: ConfVend[]; metas: MetaConf[]; coleta: ColetaRel | null; em: number; erro?: string };
 let cache: Cache | null = null;
 
+let lendo: Promise<Cache> | null = null;
+
+/** Devolve o que já está na memória na hora; se estiver velho, atualiza em segundo plano (uma leitura por vez). */
 export async function getRelatorios(forcar = false): Promise<Cache> {
   if (isDemo || !config.acessosSheetId) return { contratos: [], parcelas: [], confirmacao: [], metas: [], coleta: null, em: Date.now() };
-  if (cache && !forcar && Date.now() - cache.em < config.cacheMinutos * 60_000) return cache;
+  const ler = () => (lendo ??= lerRelatorios().finally(() => (lendo = null)));
+  if (cache && !forcar) {
+    if (Date.now() - cache.em >= config.cacheMinutos * 60_000) ler().catch(() => {});
+    return cache;
+  }
+  return ler();
+}
+
+async function lerRelatorios(): Promise<Cache> {
   try {
     const [c, p, meta] = await batchGet(config.acessosSheetId, [`'${ABA_CONTR}'!A2:K`, `'${ABA_PARC}'!A2:J`, `'${ABA_META}'!C1:D2`]);
     const contratos: ContratoHap[] = c
