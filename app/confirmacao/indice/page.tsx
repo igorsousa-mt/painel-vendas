@@ -8,6 +8,7 @@ import { daEquipe } from "@/lib/consulta";
 import { int, mesBR, titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
 import MultiSelect from "@/components/MultiSelect";
+import { rotuloPraca, ordemPraca, codigoPraca } from "@/lib/pracas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -16,13 +17,6 @@ export const maxDuration = 60;
 // do Controle de Relatórios da Hapvida).
 // Mesma conta das planilhas CONFIRMAÇÃO 2ª e 3º: Usu. Conf. ÷ Usu. Novos.
 
-// praças do filtro (código → nome mostrado), na ordem da lista
-const PRACAS: [string, string][] = [
-  ["156", "Matriz"], ["9876", "VH Amels"], ["276", "Natal"], ["2762", "Belém"], ["2764", "Parauapebas"], ["2765", "São Luís"],
-  ["2766", "Teresina"], ["2767", "João Pessoa"], ["2769", "Mossoró"], ["2771", "Campina Grande"], ["7452", "Recife"],
-  ["1A58", "Minas Gerais"], ["1A5A", "NDI Minas Gerais"], ["47AA", "Manaus"], ["49A8", "Goiânia"], ["194A", "Ribeirão Preto"],
-  ["735", "Conceito"], ["1061", "Juazeiro"], ["9050", "VH Conceito"], ["0241", "SP Capital"], ["9172", "Plenitude"],
-];
 const semZero = (s: string) => String(s).toUpperCase().replace(/^0+/, "");
 const CANAIS = [
   { valor: "IND", rotulo: "Individual" },
@@ -74,10 +68,9 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   // opções: as praças e supervisores que aparecem nos dados (de qualquer competência)
   const pracasDados = new Set(linhas.map((c) => semZero(c.praca)));
   const nomePraca = new Map(linhas.map((c) => [semZero(c.praca), c.nomePraca]));
-  const opPracas = [
-    ...PRACAS.filter(([c]) => pracasDados.has(semZero(c))).map(([c, n]) => ({ valor: semZero(c), rotulo: `${n} (${c})` })),
-    ...[...pracasDados].filter((c) => !PRACAS.some(([x]) => semZero(x) === c)).map((c) => ({ valor: c, rotulo: `${titulo(nomePraca.get(c) || c)} (${c})` })),
-  ];
+  const opPracas = [...pracasDados]
+    .sort(ordemPraca)
+    .map((c) => ({ valor: c, rotulo: codigoPraca(c) ? rotuloPraca(c) : `${titulo(nomePraca.get(c) || c)} (${c})` }));
   const supervisores = [...new Set(linhas.filter((c) => comps.includes(c.competencia)).map((c) => c.supervisor))].sort();
   const mostrarSup = todosSup || supervisores.length > 1;
   let filtradas = supsSel.size ? daComp.filter((c) => supsSel.has(c.supervisor)) : daComp;
