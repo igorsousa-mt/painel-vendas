@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
 import { getDados } from "@/lib/data";
-import { daEquipe, filtrarPeriodo } from "@/lib/consulta";
+import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
 import {
   inadNe, inadPim, inadPericia, inadVitalicio, mesReferencia, somaMes, hoje,
   SITUACAO, BASES, type Situacao, type BaseInad, type ItemInad,
@@ -48,9 +48,10 @@ function agrupar(ls: ItemInad[], chave: (i: ItemInad) => string) {
   return [...m.values()];
 }
 
-export default async function Inadimplencia({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function Inadimplencia({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sessao = await exigirTela("inadimplencia");
-  const sp = await searchParams;
+  const spTodos = await searchParams;
+  const sp = um(spTodos); // filtros de uma opção; os de várias usam multi(spTodos.x)
   const dados = await getDados();
   const master = sessao.perfil === "master";
   const ref = mesReferencia();
@@ -72,31 +73,30 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const meus = Object.fromEntries(bases.map((b) => [b, daEquipe(memo!.itens[b], sessao)])) as Record<BaseInad, ItemInad[]>;
   // origem: vazio = Individual + PIM SP + Individual SP juntos (o vitalício só aparece escolhendo a origem)
   const origens = bases.filter((b) => meus[b].length);
-  const origem = (sp.origem && bases.includes(sp.origem as BaseInad) ? sp.origem : "") as BaseInad | "";
-  const incluidas: BaseInad[] = origem ? [origem] : (["ne", "pim", "pericia"] as BaseInad[]).filter((b) => bases.includes(b));
+  const origensSel = multi(spTodos.origem).filter((o): o is BaseInad => bases.includes(o as BaseInad));
+  const origem = origensSel.length === 1 ? origensSel[0] : ""; // uma origem só: textos e colunas dela
+  const incluidas: BaseInad[] = origensSel.length ? origensSel : (["ne", "pim", "pericia"] as BaseInad[]).filter((b) => bases.includes(b));
   const todos = incluidas.flatMap((b) => meus[b] || []);
   const base: BaseInad | "todas" = origem || "todas";
-  const B = origem ? BASES[origem] : { label: "Individual, PIM SP e Individual SP", curto: "Geral", unidade: "clientes" };
+  const B = origem
+    ? BASES[origem]
+    : { label: incluidas.map((b) => BASES[b].curto).join(", "), curto: origensSel.length ? incluidas.map((b) => BASES[b].curto).join(" + ") : "Geral", unidade: "clientes" };
   const tem = (b: BaseInad) => incluidas.includes(b);
 
   const f = {
     periodo: sp.periodo || "12m",
-    supervisor: sp.supervisor || "",
-    vendedor: sp.vendedor || "",
-    status: (sp.status && sp.status in SITUACAO ? sp.status : "") as Situacao | "",
+    supervisor: multi(spTodos.supervisor),
+    vendedor: multi(spTodos.vendedor),
+    status: multi(spTodos.status).filter((x): x is Situacao => x in SITUACAO),
     q: (sp.q || "").trim(),
     pagina: Math.max(1, Number(sp.pagina) || 1),
   };
-  const link = (muda: Record<string, string | number>) => {
-    const m: Record<string, string> = { origem, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q };
-    for (const [k, v] of Object.entries(muda)) m[k] = String(v);
-    const p = new URLSearchParams(Object.entries(m).filter(([k, v]) => v && !(k === "pagina" && v === "1")));
-    return `/inadimplencia?${p}`;
-  };
+  const link = (muda: Record<string, string | number | string[]>) =>
+    montarLink("/inadimplencia", { origem: origensSel, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, ...muda });
   const filtrar = (ls: ItemInad[], ignorar: string[] = []) => {
     let r = ignorar.includes("periodo") ? ls : filtrarPeriodo(ls, f.periodo);
-    if (!ignorar.includes("supervisor") && f.supervisor) r = r.filter((i) => i.supervisor === f.supervisor);
-    if (!ignorar.includes("vendedor") && f.vendedor) r = r.filter((i) => i.vendedor === f.vendedor);
+    if (!ignorar.includes("supervisor") && f.supervisor.length) r = r.filter((i) => f.supervisor.includes(i.supervisor));
+    if (!ignorar.includes("vendedor") && f.vendedor.length) r = r.filter((i) => f.vendedor.includes(i.vendedor));
     if (!ignorar.includes("q") && f.q) {
       const q = f.q.toUpperCase();
       r = r.filter((i) => i.cliente.toUpperCase().includes(q) || i.codigo.toUpperCase().includes(q) || i.vendedor.toUpperCase().includes(q));
@@ -116,7 +116,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const supervisoresLista = [...new Set(todos.map((i) => i.supervisor).filter(Boolean))].sort();
   const mostrarSup = master || supervisoresLista.length > 1;
   const todosVend = [...new Set(filtrar(todos, ["vendedor", "q"]).map((i) => i.vendedor).filter(Boolean))].sort();
-  const vendedores = todosVend.length > 300 && !f.supervisor && !f.vendedor ? [] : todosVend;
+  const vendedores = todosVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : todosVend;
 
   const doFiltro = filtrar(todos);
   const avaliados = doFiltro.filter((i) => i.avaliado);
@@ -132,14 +132,14 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const travada = doFiltro.reduce((a, i) => a + i.comissaoTravada, 0);
 
   // lista: sem filtro de situação, mostra só inadimplentes e atenção
-  const lista = (f.status ? doFiltro.filter((i) => i.situacao === f.status) : doFiltro.filter((i) => i.situacao === "inadimplente" || i.situacao === "atencao"))
+  const lista = (f.status.length ? doFiltro.filter((i) => f.status.includes(i.situacao)) : doFiltro.filter((i) => i.situacao === "inadimplente" || i.situacao === "atencao"))
     .sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao) || b.emAberto - a.emAberto);
   const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
   const pagina = Math.min(f.pagina, totalPaginas);
   const itens = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
 
-  const agruparPorSup = mostrarSup && !f.supervisor && !f.vendedor;
-  const rank = f.vendedor
+  const agruparPorSup = mostrarSup && !f.supervisor.length && !f.vendedor.length;
+  const rank = f.vendedor.length === 1
     ? []
     : agrupar(doFiltro, (i) => (agruparPorSup ? i.supervisor : i.vendedor))
         .filter((r) => r.aval || r.aten)
@@ -168,7 +168,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
         {dados.erros.map((e) => <div key={e} className="aviso erro">{e}</div>)}
 
         <div className="secao-titulo" style={{ marginTop: 0 }}>
-          <h2>Inadimplência{origem ? ` · ${B.curto}` : ""}</h2>
+          <h2>Inadimplência{origensSel.length ? ` · ${B.curto}` : ""}</h2>
           <span className="muted small">referência {mesBR(ref)} (último mês fechado) · {B.label}</span>
         </div>
 
@@ -182,7 +182,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
             status={ORDEM.map((k) => ({ valor: k, rotulo: SITUACAO[k].label }))}
-            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, origem }}
+            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, origem: origensSel }}
           />
         </div>
 
@@ -217,9 +217,9 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
         <div className="status-grid">
           {ORDEM.filter((k) => !vit || k !== "completo").map((k) => {
             const st = SITUACAO[k];
-            const ativo = f.status === k;
+            const ativo = f.status.length === 1 && f.status[0] === k;
             return (
-              <Link key={k} href={link({ status: ativo ? "" : k })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
+              <Link key={k} href={link({ status: ativo ? [] : [k] })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
                 <div className="t"><i className={`dot d-${st.cor}`} />{st.label}</div>
                 <div className="n num">{int(por[k].qtd)}</div>
                 <div className="v num">{por[k].aberto ? brl(por[k].aberto) : B.unidade}</div>
@@ -252,10 +252,10 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                     return (
                       <tr key={r.nome}>
                         <td className="lead">
-                          <Link className="nome" href={agruparPorSup ? link({ supervisor: r.nome, vendedor: "" }) : link({ vendedor: r.nome })}>
+                          <Link className="nome" href={agruparPorSup ? link({ supervisor: [r.nome], vendedor: [] }) : link({ vendedor: [r.nome] })}>
                             {titulo(r.nome || "(sem nome)")}
                           </Link>
-                          {!agruparPorSup && mostrarSup && !f.supervisor && <div className="muted small">{titulo(r.sup)}</div>}
+                          {!agruparPorSup && mostrarSup && f.supervisor.length !== 1 && <div className="muted small">{titulo(r.sup)}</div>}
                         </td>
                         <td className="r num" data-r="Avaliados">{int(r.aval)}</td>
                         <td className="r num" data-r="Inadimpl.">{int(r.inad)}</td>
@@ -293,7 +293,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
         )}
 
         <div className="secao-titulo">
-          <h2>{f.status ? SITUACAO[f.status].label : "Inadimplentes e em atenção"}{f.vendedor ? ` · ${titulo(f.vendedor)}` : ""}</h2>
+          <h2>{f.status.length === 1 ? SITUACAO[f.status[0]].label : f.status.length ? f.status.map((k) => SITUACAO[k].label).join(" + ") : "Inadimplentes e em atenção"}{f.vendedor.length === 1 ? ` · ${titulo(f.vendedor[0])}` : ""}</h2>
           <span className="muted small">{int(lista.length)} {B.unidade}</span>
         </div>
         <div className="card">
