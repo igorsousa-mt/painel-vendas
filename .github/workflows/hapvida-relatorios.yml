@@ -1,10 +1,6 @@
 name: Hapvida - relatórios
 
 on:
-  schedule:
-    # 9h20 e 17h20 (horário de Brasília): logo depois das atualizações do sistema da Hapvida (9h e 17h)
-    - cron: "20 12 * * *"
-    - cron: "20 20 * * *"
   workflow_dispatch:
     inputs:
       sondar:
