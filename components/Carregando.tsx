@@ -1,5 +1,5 @@
 // Esqueleto mostrado na hora do clique, enquanto o servidor monta a página.
-import { LOGO, ICONE } from "./logos";
+import { ICONE } from "./logos";
 
 export default function Carregando() {
   return (
@@ -8,9 +8,7 @@ export default function Carregando() {
         <div className="topo-in">
           <span className="marca">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={LOGO} alt="Amel's Conceito" className="marca-logo" width={104} height={40} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={ICONE} alt="" className="marca-icone" width={34} height={34} />
+            <img src={ICONE} alt="Amel's Conceito" className="marca-icone" width={40} height={40} />
           </span>
         </div>
       </header>
