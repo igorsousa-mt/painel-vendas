@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Sessao } from "@/lib/auth";
 import { encerrarSessao, podeVer, nomePerfil } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { LOGO, ICONE } from "./logos";
+import { ICONE } from "./logos";
 import TemaBotao from "./TemaBotao";
 import MenuUsuario from "./MenuUsuario";
 
@@ -18,9 +18,7 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
       <div className="topo-in">
         <Link href="/" className="marca" aria-label="Amel's Conceito — início">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO} alt="Amel's Conceito" className="marca-logo" width={104} height={40} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={ICONE} alt="" className="marca-icone" width={34} height={34} />
+          <img src={ICONE} alt="Amel's Conceito" className="marca-icone" width={40} height={40} />
         </Link>
         <nav>
           {podeVer(sessao, "pagamentos") && <Link href="/" className={ativo === "painel" ? "ativo" : ""}>Pagamentos</Link>}
