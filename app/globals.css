@@ -65,8 +65,7 @@ a:hover { text-decoration: underline; }
 }
 .marca { display: flex; align-items: center; flex: none; }
 .marca:hover { text-decoration: none; }
-.marca-logo { height: 40px; width: auto; display: block; }
-.marca-icone { display: none; height: 34px; width: 34px; }
+.marca-icone { display: block; height: 40px; width: 40px; }
 .topo nav { flex: 1; min-width: 0; display: flex; justify-content: safe center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .topo nav a { color: var(--muted); padding: 8px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background .15s, color .15s; }
 .topo nav a:hover { color: var(--navy); background: var(--brand-soft); text-decoration: none; }
@@ -264,8 +263,7 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-2); }
   main { padding: 12px 12px 50px; }
   .topo-in { padding: 8px 12px; gap: 8px; flex-wrap: wrap; }
   .topo nav { order: 3; width: 100%; margin: 0; }
-  .marca-logo { display: none; }
-  .marca-icone { display: block; }
+  .marca-icone { height: 34px; width: 34px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .kpi { padding: 12px; }
   .kpi .val { font-size: 19px; }
@@ -377,10 +375,6 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-2); }
     --cinza: #aab2c0;   --cinza-bg: #23283a;
     --rosa: #f08bbd;    --rosa-bg: #3a1729;
   }
-}
-:root[data-tema="escuro"] .marca-logo, :root[data-tema="escuro"] .marca-icone { background: #fff; border-radius: 8px; padding: 2px 4px; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-tema="claro"]) .marca-logo, :root:not([data-tema="claro"]) .marca-icone { background: #fff; border-radius: 8px; padding: 2px 4px; }
 }
 
 /* botão de tema (topo) */
