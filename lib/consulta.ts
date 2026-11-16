@@ -42,16 +42,29 @@ export function lerFiltros(sp: Record<string, string | string[] | undefined>, me
 /** O que o usuário pode ver: master vê tudo; supervisor só os seus. */
 export function visiveis(todos: Lancamento[], s: Sessao) {
   if (s.perfil === "master") return todos;
+  if (s.perfil === "vendedor") return dele(todos, s).filter((l) => l.fonte !== "vit_pim" && l.fonte !== "vit_ind");
   const meus = new Set(s.supervisores.map(apelidar));
   // supervisores não veem o vitalício (PIM e Individual)
   return todos.filter((l) => meus.has(l.supervisor) && l.fonte !== "vit_pim" && l.fonte !== "vit_ind");
 }
 
 /** Mesma regra para as outras telas (confirmação, inadimplência): só os supervisores do usuário. */
-export function daEquipe<T extends { supervisor: string }>(todos: T[], s: Sessao): T[] {
+export function daEquipe<T extends { supervisor: string; codVendedor?: string; vendedor?: string }>(todos: T[], s: Sessao): T[] {
   if (s.perfil === "master" || s.perfil === "cobranca") return todos; // cobrança vê todas as equipes
+  if (s.perfil === "vendedor") return dele(todos, s);
   const meus = new Set(s.supervisores.map(apelidar));
   return todos.filter((l) => meus.has(l.supervisor));
+}
+
+/** Vendedor: só o que é dele (pelo código de vendedor; sem código na linha, pelo nome). */
+function dele<T extends { codVendedor?: string; vendedor?: string }>(todos: T[], s: Sessao): T[] {
+  const cods = new Set((s.codigos || []).map((c) => c.trim()));
+  const nomes = new Set(s.nomesVend || []);
+  if (!cods.size && !nomes.size) return [];
+  return todos.filter((l) => {
+    const c = String(l.codVendedor || "").trim();
+    return c ? cods.has(c) : !!l.vendedor && nomes.has(norm(l.vendedor));
+  });
 }
 
 export function mesesAtras(n: number) {
