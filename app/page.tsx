@@ -148,6 +148,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
         <div className="card card-pad">
           <FiltrosForm
             periodos={periodos}
+            periodoPadrao={`Este mês (${mesBR(mesAtual)})`}
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
             status={(Object.keys(STATUS) as StatusKey[]).map((k) => ({ valor: k, rotulo: STATUS[k].label }))}
