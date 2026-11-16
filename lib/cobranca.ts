@@ -89,6 +89,7 @@ export type Confirmacao = {
   contrato: string;
   cliente: string;
   vendedor: string;
+  codVendedor: string;
   supervisor: string;
   filial: string;
   parcela: 2 | 3;
@@ -134,6 +135,7 @@ export function montarConfirmacoes(cs: Contrato150[], ref = mesReferencia()): Co
         contrato: c.contrato,
         cliente: c.cliente,
         vendedor: c.vendedor,
+        codVendedor: c.codVendedor,
         supervisor: c.supervisor,
         filial: c.filial,
         parcela: n,
@@ -176,6 +178,7 @@ export type ItemInad = {
   codigo: string; // contrato / CD EMPRESA / CD USUARIO
   cliente: string;
   vendedor: string;
+  codVendedor: string;
   supervisor: string;
   entrada: string; // yyyy-mm da 1ª parcela / venda
   ultima: number; // última parcela que entrou
@@ -214,6 +217,7 @@ export function inadNe(cs: Contrato150[], ref = mesReferencia()): ItemInad[] {
       codigo: c.contrato,
       cliente: c.cliente,
       vendedor: c.vendedor,
+      codVendedor: c.codVendedor,
       supervisor: c.supervisor,
       entrada: mv,
       ultima: m,
@@ -277,6 +281,7 @@ export function inadPim(pimInfo: Lancamento[], ref = mesReferencia()): ItemInad[
       codigo: cod,
       cliente: r.empresa || r.cliente,
       vendedor: r.vendedor,
+      codVendedor: r.codVendedor || "",
       supervisor: r.supervisor,
       entrada: p1.mes,
       ultima: m,
@@ -319,6 +324,7 @@ export function inadPericia(perInfo: Lancamento[], ref = mesReferencia()): ItemI
       codigo: cod,
       cliente: r.cliente,
       vendedor: r.vendedor,
+      codVendedor: r.codVendedor || "",
       supervisor: r.supervisor,
       entrada: p1.mes,
       ultima: m,
@@ -358,6 +364,7 @@ export function inadVitalicio(pimInfo: Lancamento[], vitPim: Lancamento[], ref =
       codigo: cod,
       cliente: r.empresa || r.cliente,
       vendedor: r.vendedor,
+      codVendedor: r.codVendedor || "",
       supervisor: r.supervisor,
       entrada: g.parcelas.get(1)?.mes || p4.mes,
       ultima: Math.max(4, ...(v ? [...v.parcelas.keys()] : [])),
