@@ -29,7 +29,7 @@ export async function GET(req: Request) {
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="lancamentos-${f.periodo}.csv"`,
+      "Content-Disposition": `attachment; filename="lancamentos-${f.periodo.join("_")}.csv"`,
     },
   });
 }
