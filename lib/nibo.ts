@@ -35,7 +35,7 @@ async function lerEmpresa(token: string): Promise<{ itens: Record<string, unknow
   const itens: Record<string, unknown>[] = [];
   const TAM = 100;
   for (let skip = 0; skip < 20000; skip += TAM) {
-    const url = skip ? `${BASE}?$top=${TAM}&$skip=${skip}` : `${BASE}?$top=${TAM}`;
+    const url = `${BASE}?$orderby=name&$top=${TAM}&$skip=${skip}`; // sem ordenação o Nibo dá erro ao pular páginas
     const res = await fetch(url, { headers: { ApiToken: token, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(30_000) });
     if (!res.ok) return { itens, erro: `Nibo ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}` };
     const j = await res.json();
