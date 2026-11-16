@@ -6,8 +6,9 @@ import { redirect } from "next/navigation";
 import { config, isDemo } from "./config";
 import { batchGet, updateRange } from "./sheets";
 import { norm } from "./data";
+import { acharVendedor, salvarSenhaVendedor, soCpf } from "./vendedores";
 
-export type Perfil = "master" | "gerente" | "supervisor" | "cobranca"; // gerente: vê as equipes dos supervisores dele; cobranca: todas as equipes, só nas telas de cobrança
+export type Perfil = "master" | "gerente" | "supervisor" | "cobranca" | "vendedor"; // vendedor: entra com o CPF e vê só as próprias vendas; gerente: vê as equipes dos supervisores dele; cobranca: todas as equipes, só nas telas de cobrança
 export type Usuario = {
   login: string;
   nome: string;
@@ -17,6 +18,8 @@ export type Usuario = {
   ativo: boolean;
   trocarSenha: boolean; // precisa criar a própria senha no próximo acesso
   linha?: number; // linha na aba Usuarios
+  codigos?: string[]; // vendedor: seus códigos de vendedor
+  nomesVend?: string[]; // vendedor: seus nomes como aparecem nas planilhas (normalizados)
 };
 export type Sessao = Omit<Usuario, "senhaHash" | "linha">;
 
@@ -83,7 +86,12 @@ async function acharUsuario(login: string, forcar = false): Promise<Usuario | nu
   const podeForcar = forcar && Date.now() - ultimaReleitura > 10_000;
   if (podeForcar) ultimaReleitura = Date.now();
   const lista = await listarUsuarios(podeForcar);
-  return lista.find((u) => u.login === l) || null;
+  const u = lista.find((x) => x.login === l);
+  if (u) return u;
+  // vendedor: entra com o CPF
+  const v = await acharVendedor(l, podeForcar);
+  if (!v) return null;
+  return { login: v.cpf, nome: v.nome, perfil: "vendedor", supervisores: [], codigos: v.codigos, nomesVend: v.nomes, senhaHash: v.senhaHash, ativo: v.ativo, trocarSenha: v.trocarSenha };
 }
 
 export async function verificarLogin(login: string, senha: string): Promise<Usuario | null> {
@@ -141,12 +149,16 @@ export async function salvarUsuario(dados: {
 export async function trocarMinhaSenha(login: string, atual: string, nova: string): Promise<string | null> {
   let u = await acharUsuario(login);
   if (u && u.linha && !(await bcrypt.compare(atual, u.senhaHash))) u = await acharUsuario(login, true); // lista deste servidor pode estar velha
-  if (!u || !u.linha) return "Este login não pode trocar a senha por aqui.";
+  if (u?.perfil === "vendedor" && !(await bcrypt.compare(atual, u.senhaHash))) u = await acharUsuario(login, true);
+  if (!u || (!u.linha && u.perfil !== "vendedor")) return "Este login não pode trocar a senha por aqui.";
   if (!(await bcrypt.compare(atual, u.senhaHash))) return "A senha atual está incorreta.";
   if (nova.length < 6) return "A nova senha precisa ter pelo menos 6 caracteres.";
   if (nova === atual) return "A nova senha precisa ser diferente da atual.";
   if (/^(123456|1234567|12345678|654321|000000|111111)$/.test(nova)) return "Escolha uma senha menos óbvia.";
-  await salvarUsuario({ login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, senha: nova, ativo: u.ativo, trocarSenha: false });
+  if (u.perfil === "vendedor") {
+    if (soCpf(nova) === u.login) return "A senha não pode ser o seu CPF.";
+    await salvarSenhaVendedor(u.login, u.nome, nova);
+  } else await salvarUsuario({ login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, senha: nova, ativo: u.ativo, trocarSenha: false });
   // a sessão passa a dizer "já trocou": outro servidor com a lista antiga não manda de volta para a troca de senha
   await criarSessao({ ...u, trocarSenha: false }, true);
   return null;
@@ -184,7 +196,7 @@ export async function getSessao(): Promise<Sessao | null> {
     const u = (await acharUsuario(login)) || (await acharUsuario(login, true)); // usuário recém-criado
     if (!u || !u.ativo) return null;
     const trocarSenha = u.trocarSenha && !payload.senhaOk;
-    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha };
+    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend };
   } catch {
     return null;
   }
@@ -200,14 +212,16 @@ export async function exigirSessao(): Promise<Sessao> {
 // telas de cada perfil (master vê todas; gerente e supervisor, todas menos Controle de Relatórios e Acessos)
 export type Tela = "pagamentos" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "auditoria" | "conferencia" | "acessos";
 const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "auditoria", "conferencia"];
+const TELAS_VENDEDOR: Tela[] = ["pagamentos", "confirmacao", "inadimplencia"];
 export function podeVer(s: Sessao, t: Tela) {
   if (s.perfil === "master") return true;
   if (s.perfil === "cobranca") return TELAS_COBRANCA.includes(t);
+  if (s.perfil === "vendedor") return TELAS_VENDEDOR.includes(t);
   return t !== "conferencia" && t !== "acessos";
 }
 export const inicio = (s: Sessao) => (s.perfil === "cobranca" ? "/confirmacao/indice" : "/");
 export const nomePerfil = (p: Perfil) =>
-  p === "master" ? "Master" : p === "gerente" ? "Gerente" : p === "cobranca" ? "Gerente de cobrança" : "Supervisor";
+  p === "master" ? "Master" : p === "gerente" ? "Gerente" : p === "cobranca" ? "Gerente de cobrança" : p === "vendedor" ? "Vendedor" : "Supervisor";
 
 /** Exige login e acesso à tela; quem não tem vai para a tela inicial do seu perfil. */
 export async function exigirTela(t: Tela): Promise<Sessao> {
