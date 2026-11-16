@@ -33,9 +33,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <img src={LOGO} alt="Amel's Conceito" className="login-logo" width={187} height={72} />
         <h1>Painel de Vendas</h1>
         <p className="muted small" style={{ marginTop: 0, marginBottom: 20 }}>
-          Entre com o login fornecido pelo controle.
+          Vendedor: entre com o seu CPF. Supervisores e equipe: com o login fornecido pelo controle.
         </p>
-        {erro && <div className="aviso erro">Login ou senha incorretos.</div>}
+        {erro && <div className="aviso erro">Login ou senha incorretos. Vendedor: o acesso é liberado para quem teve venda nos últimos 3 meses.</div>}
         {isDemo && (
           <div className="aviso demo">
             Modo demonstração: <b>master</b> / <b>demo123</b> ou <b>estrelas</b> / <b>demo123</b>
@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         )}
         <form action={entrar} className="form">
           <div className="campo">
-            <label htmlFor="login">Login</label>
+            <label htmlFor="login">CPF ou login</label>
             <input id="login" name="login" autoComplete="username" autoCapitalize="none" required />
           </div>
           <div className="campo">
