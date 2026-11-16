@@ -130,7 +130,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
         {dados.erros.map((e) => (
           <div key={e} className="aviso erro">{e}</div>
         ))}
-        {!master && sessao.supervisores.length === 0 && (
+        {!master && sessao.perfil !== "vendedor" && sessao.supervisores.length === 0 && (
           <div className="aviso erro">Seu login ainda não está ligado a nenhum supervisor. Fale com o controle.</div>
         )}
 
