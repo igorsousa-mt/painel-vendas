@@ -48,7 +48,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
 
   const mesAtual = hoje().slice(0, 7);
   const f = {
-    periodo: sp.periodo || mesAtual,
+    periodo: multi(spTodos.periodo).length ? multi(spTodos.periodo) : [mesAtual],
     supervisor: multi(spTodos.supervisor),
     vendedor: multi(spTodos.vendedor),
     status: multi(spTodos.status).filter((x): x is StatusConf => x in STATUS_CONF),
@@ -137,6 +137,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
             rota="/confirmacao"
             manter={[]}
             periodos={periodos}
+            periodoPadrao={`Este mês (${mesBR(mesAtual)})`}
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
             status={ORDEM.map((k) => ({ valor: k, rotulo: STATUS_CONF[k].label }))}
