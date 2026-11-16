@@ -187,6 +187,7 @@ await Promise.all(
         } catch (e) {
           ultimoErro = String(e?.message || e);
           if (/login recusado/.test(ultimoErro)) break; // não insiste com senha errada
+          if (tentativa < 3) await new Promise((ok) => setTimeout(ok, 10000)); // portal instável: espera e tenta de novo
         }
       }
       if (ultimoErro) {
@@ -196,6 +197,12 @@ await Promise.all(
     }
   }),
 );
+
+// portal fora do ar (nenhuma praça respondeu): não manda nada, o painel continua com a última coleta boa
+if (resultado.pracas.every((p) => !p.ok)) {
+  console.log("Nenhuma praça respondeu — portal provavelmente fora do ar. Nada enviado ao painel.");
+  process.exit(1);
+}
 
 const url = (process.env.PAINEL_URL || "https://amels.app") + "/api/hapvida/orcamentos";
 const res = await fetch(url, {
