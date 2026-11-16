@@ -4,7 +4,7 @@ import type { Sessao } from "./auth";
 
 export type Filtros = {
   fonte: FonteKey | "";
-  periodo: string; // "yyyy-mm" | "3m" | "6m" | "todos"
+  periodo: string[]; // vários marcados = qualquer um deles: "yyyy-mm" | "3m" | "6m" | "12m" | "todos"
   supervisor: string[]; // vários marcados = qualquer um deles; vazio = todos
   vendedor: string[];
   status: StatusKey[];
@@ -30,7 +30,7 @@ export function lerFiltros(sp: Record<string, string | string[] | undefined>, me
   const fonte = s("fonte") as FonteKey;
   return {
     fonte: fonte in FONTES ? fonte : "",
-    periodo: s("periodo") || mesPadrao,
+    periodo: multi(sp.periodo).length ? multi(sp.periodo) : [mesPadrao],
     supervisor: multi(sp.supervisor).map(norm),
     vendedor: multi(sp.vendedor),
     status: multi(sp.status).filter((x): x is StatusKey => x in STATUS),
@@ -61,13 +61,14 @@ export function mesesAtras(n: number) {
   return d.toISOString().slice(0, 7);
 }
 
-export function filtrarPeriodo<T extends { mes: string }>(lista: T[], periodo: string): T[] {
-  if (periodo === "todos") return lista;
-  if (periodo === "3m" || periodo === "6m" || periodo === "12m") {
-    const ini = mesesAtras(Number(periodo.replace("m", "")));
-    return lista.filter((l) => l.mes >= ini);
-  }
-  return lista.filter((l) => l.mes === periodo);
+/** Períodos marcados (vários = qualquer um deles): meses "yyyy-mm", "3m"/"6m"/"12m" ou "todos". */
+export function filtrarPeriodo<T extends { mes: string }>(lista: T[], periodo: string | string[]): T[] {
+  const ps = Array.isArray(periodo) ? periodo : [periodo];
+  if (!ps.length || ps.includes("todos")) return lista;
+  const ultimos = ps.filter((p) => p === "3m" || p === "6m" || p === "12m").map((p) => Number(p.replace("m", "")));
+  const ini = ultimos.length ? mesesAtras(Math.max(...ultimos)) : "";
+  const meses = new Set(ps);
+  return lista.filter((l) => (ini && l.mes >= ini) || meses.has(l.mes));
 }
 
 export function aplicar(lista: Lancamento[], f: Filtros, ignorar: (keyof Filtros)[] = []) {
