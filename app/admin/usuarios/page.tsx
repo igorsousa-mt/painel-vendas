@@ -5,6 +5,7 @@ import { getDados, norm, apelidar } from "@/lib/data";
 import { getProducao } from "@/lib/producao";
 import { config, isDemo } from "@/lib/config";
 import { titulo } from "@/lib/formato";
+import { resumoVendedores, SENHA_PADRAO } from "@/lib/vendedores";
 import Topo from "@/components/Topo";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +44,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
   const { editar, msg } = await searchParams;
   const [usuarios, dados] = await Promise.all([listarUsuarios(true), getDados()]);
   const prod = await getProducao();
+  const vend = await resumoVendedores().catch(() => null);
   const editando = usuarios.find((u) => u.login === editar);
 
   // supervisores encontrados nas planilhas, com nº de vendedores
@@ -66,6 +68,15 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
           <div className="aviso erro">Falta configurar ACESSOS_SHEET_ID na Vercel — sem ela só o login master funciona.</div>
         )}
         {m && <div className={`aviso ${m[0]}`}>{m[1]}</div>}
+        {vend && (
+          <div className="card card-pad" style={{ marginBottom: 14 }}>
+            <b>Vendedores</b>
+            <span className="muted small"> · entram com o CPF e a senha {SENHA_PADRAO} no 1º acesso (o painel obriga a criar a própria senha) e veem só as próprias vendas em Pagamentos, Confirmação e Inadimplência.</span>
+            <div className="small" style={{ marginTop: 6 }}>
+              <b>{vend.liberados}</b> com acesso liberado (venderam nos últimos 3 meses) · <b>{vend.comCpf}</b> com CPF na aba Vendedores · <b>{vend.criaramSenha}</b> já criaram a senha
+            </div>
+          </div>
+        )}
 
         <div className="admin-grid">
           <div>
