@@ -11,7 +11,8 @@ export default function FiltrosForm(props: {
   supervisores: Opcao[] | null; // null = não mostra (supervisor com 1 só)
   vendedores: Opcao[];
   status: Opcao[];
-  valores: { periodo: string; supervisor: string[]; vendedor: string[]; status: string[]; q: string; origem?: string[] };
+  periodoPadrao?: string; // o que vale quando nenhum período está marcado
+  valores: { periodo: string | string[]; supervisor: string[]; vendedor: string[]; status: string[]; q: string; origem?: string[] };
   origens?: Opcao[]; // filtro de origem (ex. tela de Inadimplência)
   rota?: string; // página que recebe os filtros (padrão: Pagamentos)
   rotuloStatus?: string;
@@ -53,11 +54,7 @@ export default function FiltrosForm(props: {
     >
       <div>
         <label>Período</label>
-        <select name="periodo" defaultValue={v.periodo} onChange={() => enviar()}>
-          {props.periodos.map((o) => (
-            <option key={o.valor} value={o.valor}>{o.rotulo}</option>
-          ))}
-        </select>
+        <MultiSelect name="periodo" opcoes={props.periodos} marcados={([] as string[]).concat(v.periodo)} todos="Todos os períodos" nenhum={props.periodoPadrao} />
       </div>
       {props.origens && (
         <div>
