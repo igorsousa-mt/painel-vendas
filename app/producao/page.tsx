@@ -34,8 +34,19 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   const anos = [...new Set(base.map((l) => l.mes.slice(0, 4)))].sort().reverse();
   // nos primeiros 10 dias do mês, abre no mês anterior (o atual ainda está quase vazio)
   const ref = new Date(hoje.getFullYear(), hoje.getMonth() - (hoje.getDate() <= 10 ? 1 : 0), 1);
-  const ano = sp.ano && anos.includes(sp.ano) ? sp.ano : String(ref.getFullYear());
-  const mes = sp.mes ?? String(ref.getMonth() + 1);
+  // ano e mês aceitam várias opções; sem mês marcado = ano inteiro.
+  // Ao abrir a tela (sem filtros na URL) começa no mês de referência.
+  const anoRef = String(ref.getFullYear());
+  const anosSel = multi(spTodos.ano).filter((a) => anos.includes(a)).sort();
+  const anosF = anosSel.length ? anosSel : [anoRef];
+  const filtrou = "visao" in spTodos || "ano" in spTodos || "mes" in spTodos;
+  const mesesPedidos = multi(spTodos.mes);
+  const mesesSel = mesesPedidos.includes("todos")
+    ? []
+    : filtrou
+      ? mesesPedidos.map(Number).filter((n) => n >= 1 && n <= 12).sort((a, b) => a - b)
+      : [ref.getMonth() + 1];
+  const anoInteiro = mesesSel.length === 0 || mesesSel.length === 12;
   const visao = soEquipe ? "vendedor" : sp.visao === "vendedor" || sp.visao === "supervisor" ? sp.visao : master ? "supervisor" : "vendedor";
   const f = {
     classificacao: multi(spTodos.classificacao),
@@ -52,8 +63,8 @@ export default async function Producao({ searchParams }: { searchParams: Promise
         (ignorar.includes("praca") || !f.praca.length || f.praca.includes(l.praca)) &&
         (ignorar.includes("vendedor") || !f.vendedor.length || f.vendedor.includes(l.vendedor)),
     );
-  const doAno = base.filter((l) => l.mes.startsWith(ano));
-  const doPeriodo = mes === "todos" ? doAno : doAno.filter((l) => Number(l.mes.slice(5)) === Number(mes));
+  const doAno = base.filter((l) => anosF.includes(l.mes.slice(0, 4)));
+  const doPeriodo = anoInteiro ? doAno : doAno.filter((l) => mesesSel.includes(Number(l.mes.slice(5))));
   const linhas = filtrar(doPeriodo);
   const tot = linhas.reduce(somar, somaVazia());
 
@@ -68,15 +79,25 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   const vendOpcoes = listaVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : listaVend;
   const top3 = ranking.slice(0, 3);
 
-  // mês a mês (ano selecionado, mesmos filtros)
-  const porMes = Array.from({ length: 12 }, (_, i) => {
-    const m = `${ano}-${String(i + 1).padStart(2, "0")}`;
-    return { m, v: filtrar(doAno).filter((l) => l.mes === m).reduce((a, l) => a + l.vidas, 0) };
-  }).filter((x) => x.m <= hoje.toISOString().slice(0, 7));
+  // mês a mês (anos selecionados, mesmos filtros)
+  const variosAnos = anosF.length > 1;
+  const porMes = anosF.flatMap((a) =>
+    Array.from({ length: 12 }, (_, i) => {
+      const m = `${a}-${String(i + 1).padStart(2, "0")}`;
+      return { m, v: filtrar(doAno).filter((l) => l.mes === m).reduce((s, l) => s + l.vidas, 0) };
+    }),
+  ).filter((x) => x.m <= hoje.toISOString().slice(0, 7));
+  const anosTxt = anosF.length > 1 ? `${anosF.slice(0, -1).join(", ")} e ${anosF[anosF.length - 1]}` : anosF[0];
+  const periodoTxt = anoInteiro
+    ? anosTxt
+    : mesesSel.length <= 3
+      ? `${mesesSel.map((n) => MESES[n - 1]).join(", ")}/${anosTxt}`
+      : `${mesesSel.length} meses de ${anosTxt}`;
   const maxMes = Math.max(1, ...porMes.map((x) => x.v));
 
   const tkt = (total: number, vidas: number) => (vidas ? brl(total / vidas) : "—");
-  const link = (muda: Record<string, string | string[]>) => montarLink("/producao", { ano, mes, visao, ...f, ...muda });
+  const link = (muda: Record<string, string | string[]>) =>
+    montarLink("/producao", { ano: anosSel, mes: anoInteiro ? [] : mesesSel.map(String), visao, ...f, ...muda });
 
   return (
     <>
@@ -100,12 +121,9 @@ export default async function Producao({ searchParams }: { searchParams: Promise
           <AutoForm className="filtros filtros-prod">
             <input type="hidden" name="visao" value={visao} />
             <div><label>Ano</label>
-              <select name="ano" defaultValue={ano}>{(anos.length ? anos : [ano]).map((a) => <option key={a}>{a}</option>)}</select></div>
+              <MultiSelect name="ano" opcoes={(anos.length ? anos : [anoRef]).map((a) => ({ valor: a, rotulo: a }))} marcados={anosF} todos="Todos os anos" nenhum={anoRef} /></div>
             <div><label>Mês</label>
-              <select name="mes" defaultValue={mes}>
-                <option value="todos">Ano inteiro</option>
-                {MESES.map((n, i) => <option key={n} value={String(i + 1)}>{n}</option>)}
-              </select></div>
+              <MultiSelect name="mes" opcoes={MESES.map((n, i) => ({ valor: String(i + 1), rotulo: n }))} marcados={mesesSel.map(String)} todos="Ano inteiro" /></div>
             <div><label>Classificação</label>
               <MultiSelect name="classificacao" opcoes={opcoes("classificacao", (l) => l.classificacao).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.classificacao} /></div>
             {(master || sessao.supervisores.length > 1) && (
@@ -129,7 +147,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
 
         <div className="prod-grid">
           <div>
-            <div className="secao-titulo"><h2>Top 3 {visao === "supervisor" ? "supervisores" : "vendedores"}</h2><span className="muted small">{mes === "todos" ? ano : `${MESES[Number(mes) - 1]}/${ano}`}</span></div>
+            <div className="secao-titulo"><h2>Top 3 {visao === "supervisor" ? "supervisores" : "vendedores"}</h2><span className="muted small">{periodoTxt}</span></div>
             <div className="card card-pad podio">
               {top3.length === 0 && <span className="muted">Sem produção no período.</span>}
               {top3.map((r, i) => (
@@ -142,14 +160,14 @@ export default async function Producao({ searchParams }: { searchParams: Promise
             </div>
           </div>
           <div>
-            <div className="secao-titulo"><h2>Total de vidas mês a mês</h2><span className="muted small">{ano}</span></div>
+            <div className="secao-titulo"><h2>Total de vidas mês a mês</h2><span className="muted small">{anosTxt}</span></div>
             <div className="card card-pad">
               <div className="barras-mes">
                 {porMes.map((x) => (
-                  <div key={x.m} className={`bm ${mes !== "todos" && Number(x.m.slice(5)) === Number(mes) ? "sel" : ""}`} title={`${mesBR(x.m)}: ${int(x.v)} vidas`}>
+                  <div key={x.m} className={`bm ${!anoInteiro && mesesSel.includes(Number(x.m.slice(5))) ? "sel" : ""}`} title={`${mesBR(x.m)}: ${int(x.v)} vidas`}>
                     <span className="bm-v num">{x.v ? int(x.v) : ""}</span>
                     <i style={{ height: `${(x.v / maxMes) * 100}%` }} />
-                    <span className="bm-m">{mesBR(x.m).slice(0, 3)}</span>
+                    <span className="bm-m">{variosAnos && x.m.endsWith("-01") ? mesBR(x.m).replace("/20", "/") : mesBR(x.m).slice(0, 3)}</span>
                   </div>
                 ))}
               </div>
