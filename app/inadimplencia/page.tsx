@@ -84,7 +84,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const tem = (b: BaseInad) => incluidas.includes(b);
 
   const f = {
-    periodo: sp.periodo || "12m",
+    periodo: multi(spTodos.periodo).length ? multi(spTodos.periodo) : ["12m"],
     supervisor: multi(spTodos.supervisor),
     vendedor: multi(spTodos.vendedor),
     status: multi(spTodos.status).filter((x): x is Situacao => x in SITUACAO),
@@ -107,11 +107,11 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const mesAtual = hoje().slice(0, 7);
   const meses = [...new Set(todos.map((i) => i.mes).filter(Boolean))].sort().reverse();
   const periodos = [
-    { valor: "12m", rotulo: "Entrada nos últimos 12 meses" },
-    { valor: "6m", rotulo: "Entrada nos últimos 6 meses" },
-    { valor: "3m", rotulo: "Entrada nos últimos 3 meses" },
+    { valor: "12m", rotulo: "Últimos 12 meses" },
+    { valor: "6m", rotulo: "Últimos 6 meses" },
+    { valor: "3m", rotulo: "Últimos 3 meses" },
     { valor: "todos", rotulo: "Todo o histórico" },
-    ...meses.slice(0, 24).map((m) => ({ valor: m, rotulo: `Entrada em ${mesBR(m)}${m === mesAtual ? " (este mês)" : ""}` })),
+    ...meses.slice(0, 24).map((m) => ({ valor: m, rotulo: `${mesBR(m)}${m === mesAtual ? " (este mês)" : ""}` })),
   ];
   const supervisoresLista = [...new Set(todos.map((i) => i.supervisor).filter(Boolean))].sort();
   const mostrarSup = master || supervisoresLista.length > 1;
@@ -179,6 +179,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             origens={origens.map((b) => ({ valor: b, rotulo: BASES[b].curto }))}
             rotuloStatus="Situação"
             periodos={periodos}
+            periodoPadrao="Últimos 12 meses"
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
             status={ORDEM.map((k) => ({ valor: k, rotulo: SITUACAO[k].label }))}
