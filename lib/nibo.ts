@@ -33,13 +33,15 @@ const acharNome = (e: Record<string, unknown>) => String(e.name ?? e.Name ?? e.n
 
 async function lerEmpresa(token: string): Promise<{ itens: Record<string, unknown>[]; erro?: string }> {
   const itens: Record<string, unknown>[] = [];
-  for (let skip = 0; skip < 20000; skip += 500) {
-    const res = await fetch(`${BASE}?$top=500&$skip=${skip}`, { headers: { ApiToken: token, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(30_000) });
-    if (!res.ok) return { itens, erro: `Nibo ${res.status}` };
+  const TAM = 100;
+  for (let skip = 0; skip < 20000; skip += TAM) {
+    const url = skip ? `${BASE}?$top=${TAM}&$skip=${skip}` : `${BASE}?$top=${TAM}`;
+    const res = await fetch(url, { headers: { ApiToken: token, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) return { itens, erro: `Nibo ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}` };
     const j = await res.json();
     const lote: Record<string, unknown>[] = Array.isArray(j) ? j : j.items || j.value || j.Items || [];
     itens.push(...lote);
-    if (lote.length < 500) break;
+    if (lote.length < TAM) break;
   }
   return { itens };
 }
