@@ -8,12 +8,14 @@ export default function MultiSelect({
   marcados,
   todos = "Todos",
   vazio,
+  nenhum,
 }: {
   name: string;
   opcoes: { valor: string; rotulo: string }[];
   marcados: string[];
   todos?: string;
   vazio?: string; // texto quando não há opções para listar
+  nenhum?: string; // texto quando nada está marcado (padrão: o mesmo de "todos")
 }) {
   const [sel, setSel] = useState<string[]>(marcados);
   const ref = useRef<HTMLDetailsElement>(null);
@@ -27,8 +29,10 @@ export default function MultiSelect({
   }, []);
   const troca = (v: string) => setSel((s) => (s.includes(v) ? s.filter((x) => x !== v) : [...s, v]));
   const resumo =
-    sel.length === 0 || sel.length === opcoes.length
-      ? todos
+    sel.length === 0
+      ? nenhum ?? todos
+      : sel.length === opcoes.length
+        ? todos
       : sel.length === 1
         ? opcoes.find((o) => o.valor === sel[0])?.rotulo || sel[0]
         : `${sel.length} selecionados`;
