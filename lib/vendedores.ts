@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { config, isDemo } from "./config";
 import { batchGet, updateRange, garantirAba } from "./sheets";
 import { norm } from "./data";
+import { funcionariosNibo, nomeChave } from "./nibo";
 
 // Acesso dos vendedores: entram com o CPF (aba "Vendedores" da planilha 1 Parcela do Vendedor)
 // e a senha padrão 123456 no 1º acesso — o painel obriga a criar a própria senha.
@@ -98,9 +99,10 @@ export async function salvarSenhaVendedor(cpf: string, nome: string, nova: strin
 }
 
 // ---------- quem vendeu nos últimos 3 meses ----------
-let ativos: { codigos: Set<string>; nomes: Set<string>; em: number } | null = null;
+type Recentes = { codigos: Set<string>; nomes: Set<string>; porNome: Map<string, Set<string>> };
+let ativos: (Recentes & { em: number }) | null = null;
 
-async function vendeuRecente(): Promise<{ codigos: Set<string>; nomes: Set<string> }> {
+async function vendeuRecente(): Promise<Recentes> {
   if (ativos && Date.now() - ativos.em < 10 * 60_000) return ativos;
   const { getDados } = await import("./data");
   const { getOrcamentos } = await import("./hapvida");
@@ -110,16 +112,27 @@ async function vendeuRecente(): Promise<{ codigos: Set<string>; nomes: Set<strin
   const desde = d.toISOString().slice(0, 7);
   const codigos = new Set<string>();
   const nomes = new Set<string>();
+  const porNome = new Map<string, Set<string>>(); // nome do vendedor -> códigos (para achar pelo Nibo)
+  const ligar = (nome: string, cod: string) => {
+    const k = nomeChave(nome);
+    if (k && cod) (porNome.get(k) || porNome.set(k, new Set()).get(k)!).add(cod);
+  };
   const [dados, orc] = await Promise.all([getDados().catch(() => null), getOrcamentos().catch(() => null)]);
   for (const l of dados?.lancamentos || []) {
     if ((l.mes || "") < desde) continue;
-    if (l.codVendedor) codigos.add(String(l.codVendedor).trim());
-    else if (l.vendedor) nomes.add(norm(l.vendedor));
+    if (l.codVendedor) {
+      codigos.add(String(l.codVendedor).trim());
+      ligar(l.vendedor, String(l.codVendedor).trim());
+    } else if (l.vendedor) nomes.add(norm(l.vendedor));
   }
-  for (const o of orc?.linhas || []) if ((o.mes || "") >= desde && o.codVendedor) codigos.add(String(o.codVendedor).trim());
+  for (const o of orc?.linhas || [])
+    if ((o.mes || "") >= desde && o.codVendedor) {
+      codigos.add(String(o.codVendedor).trim());
+      ligar(o.vendedor, String(o.codVendedor).trim());
+    }
   // só guarda se veio algo (planilha fora do ar não pode bloquear todo mundo)
-  if (codigos.size) ativos = { codigos, nomes, em: Date.now() };
-  return { codigos, nomes };
+  if (codigos.size) ativos = { codigos, nomes, porNome, em: Date.now() };
+  return { codigos, nomes, porNome };
 }
 
 export type AcessoVendedor = Vendedor & { senhaHash: string; trocarSenha: boolean; ativo: boolean };
@@ -129,12 +142,49 @@ export async function acharVendedor(login: string, forcar = false): Promise<Aces
   if (isDemo || !config.acessosSheetId) return null;
   const cpf = soCpf(login);
   if (!cpf) return null;
-  const v = (await cadastro()).porCpf.get(cpf);
-  if (!v) return null;
+  const cad = await cadastro();
   const rec = await vendeuRecente();
+  const v = cad.porCpf.get(cpf) || (await pelaNibo(cpf, cad, rec));
+  if (!v) return null;
   const ativo = v.codigos.some((c) => rec.codigos.has(c)) || v.nomes.some((n) => rec.nomes.has(n));
   const s = (await lerSenhas(forcar)).porCpf.get(cpf);
   return { ...v, ativo, senhaHash: s?.hash || HASH_PADRAO, trocarSenha: !s };
+}
+
+/** Vendedor fora da aba Vendedores: acha o nome pelo CPF no Nibo e liga aos códigos com venda recente com o mesmo nome. */
+async function pelaNibo(cpf: string, cad: CacheCad, rec: Recentes): Promise<Vendedor | null> {
+  const f = (await funcionariosNibo().catch(() => ({ lista: [] }))).lista.find((x) => soCpf(x.cpf) === cpf);
+  if (!f) return null;
+  const k = nomeChave(f.nome);
+  const naAba = codigosDaAba(cad);
+  const codigos = [...(rec.porNome.get(k) || [])].filter((c) => !naAba.has(c)); // código que já é de alguém da aba não vale
+  if (!codigos.length) return null;
+  return { cpf, nome: f.nome, codigos, nomes: [norm(f.nome)] };
+}
+
+let cacheCodAba: { cad: CacheCad; cods: Set<string> } | null = null;
+function codigosDaAba(cad: CacheCad) {
+  if (cacheCodAba?.cad === cad) return cacheCodAba.cods;
+  const cods = new Set<string>();
+  for (const v of cad.porCpf.values()) for (const c of v.codigos) cods.add(c);
+  cacheCodAba = { cad, cods };
+  return cods;
+}
+
+/** Vendedores com venda recente que não estão na aba Vendedores, e quantos o Nibo resolve. */
+export async function semCpfNaAba() {
+  const [cad, rec, nibo] = await Promise.all([cadastro(), vendeuRecente(), funcionariosNibo().catch(() => ({ lista: [], erros: ["falha"] }))]);
+  const naAba = codigosDaAba(cad);
+  const niboPorNome = new Map<string, string[]>();
+  for (const f of nibo.lista) if (soCpf(f.cpf)) (niboPorNome.get(nomeChave(f.nome)) || niboPorNome.set(nomeChave(f.nome), []).get(nomeChave(f.nome))!).push(soCpf(f.cpf));
+  const faltam: { nome: string; codigos: string[]; nibo: "achou" | "nao_achou" | "repetido" }[] = [];
+  for (const [nome, cods] of rec.porNome) {
+    const fora = [...cods].filter((c) => !naAba.has(c));
+    if (!fora.length || fora.length < cods.size) continue; // já tem algum código na aba
+    const cpfs = [...new Set(niboPorNome.get(nome) || [])];
+    faltam.push({ nome, codigos: fora, nibo: cpfs.length === 1 ? "achou" : cpfs.length > 1 ? "repetido" : "nao_achou" });
+  }
+  return { faltam, funcionariosNibo: nibo.lista.length, comCpfNibo: nibo.lista.filter((f) => soCpf(f.cpf)).length, erros: nibo.erros };
 }
 
 /** Para a tela de Acessos: quantos vendedores podem entrar hoje. */
