@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
-import { getDados } from "@/lib/data";
+import { getDados, apelidar } from "@/lib/data";
 import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
 import {
   inadNe, inadPim, inadPericia, inadVitalicio, mesReferencia, somaMes, hoje,
@@ -19,7 +19,7 @@ const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { minimumFractio
 const corPct = (v: number) => (v >= 0.25 ? "var(--vermelho)" : v >= 0.12 ? "var(--amarelo)" : "var(--verde)");
 
 // cálculo pesado: guarda por base de dados (troca a cada atualização das planilhas)
-let memo: { ref: unknown; mes: string; itens: Record<BaseInad, ItemInad[]> } | null = null;
+let memo: { ref: unknown; ref2: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>> } | null = null;
 
 function Selo({ s }: { s: Situacao }) {
   const st = SITUACAO[s];
@@ -59,6 +59,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   if (!memo || memo.ref !== dados || memo.mes !== ref) {
     memo = {
       ref: dados,
+      ref2: null,
       mes: ref,
       itens: {
         ne: inadNe(dados.contratos150, ref),
@@ -70,8 +71,8 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   }
   // supervisor e gerente não veem o vitalício
   const bases = (Object.keys(BASES) as BaseInad[]).filter((b) => master || b !== "vitalicio");
-  const meus = Object.fromEntries(bases.map((b) => [b, daEquipe(memo!.itens[b], sessao)])) as Record<BaseInad, ItemInad[]>;
-  // origem: vazio = Individual + PIM SP + Individual SP juntos (o vitalício só aparece escolhendo a origem)
+  const meus = Object.fromEntries(bases.map((b) => [b, daEquipe(memo!.itens[b] || [], sessao)])) as Record<BaseInad, ItemInad[]>;
+  // origem: vazio = Individual + PIM Fortaleza + PIM SP + Individual SP juntos (o vitalício só aparece escolhendo a origem)
   const origens = bases.filter((b) => meus[b].length);
   const origensSel = multi(spTodos.origem).filter((o): o is BaseInad => bases.includes(o as BaseInad));
   const origem = origensSel.length === 1 ? origensSel[0] : ""; // uma origem só: textos e colunas dela
@@ -157,7 +158,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
       : vit
         ? "4% da parcela de cada empresa sem vitalício"
         : base === "todas"
-          ? "mensalidades do Individual + comissão do SP que não entrou"
+          ? "mensalidades do Individual e PIM Fortaleza + comissão do SP que não entrou"
           : "comissão da empresa nas parcelas que não entraram";
   const colAberto = base === "ne" ? "Em aberto" : vit ? "Por mês" : base === "todas" ? "Em aberto" : "Deixou de receber";
 
