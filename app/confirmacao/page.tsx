@@ -2,7 +2,7 @@ import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
 import { getDados } from "@/lib/data";
 import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
-import { montarConfirmacoes, STATUS_CONF, mesReferencia, somaMes, hoje, type StatusConf, type Confirmacao } from "@/lib/cobranca";
+import { montarConfirmacoes, montarConfirmacoesSp, STATUS_CONF, ORIGEM_CONF, mesReferencia, somaMes, hoje, horaBR, type StatusConf, type Confirmacao, type OrigemConf } from "@/lib/cobranca";
 import { brl, brlCurto, int, dataBR, mesBR, titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
 import FiltrosForm from "@/components/FiltrosForm";
@@ -34,7 +34,7 @@ function Parcelas({ c }: { c: Confirmacao }) {
   );
 }
 
-let memo: { ref: unknown; dia: string; lista: Confirmacao[] } | null = null;
+let memo: { ref: unknown; ref2: unknown; dia: string; lista: Confirmacao[] } | null = null;
 
 export default async function Confirmacoes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sessao = await exigirTela("confirmacao");
@@ -43,7 +43,10 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
   const dados = await getDados();
   const master = sessao.perfil === "master" || sessao.perfil === "cobranca"; // vê todas as equipes
   // o cálculo só é refeito quando os dados mudam
-  if (!memo || memo.ref !== dados.contratos150 || memo.dia !== hoje()) memo = { ref: dados.contratos150, dia: hoje(), lista: montarConfirmacoes(dados.contratos150) };
+  // refeito quando os dados mudam, ao virar o dia e às 14h (quando os pagamentos do dia passam a contar como pagos)
+  const momento = hoje() + (horaBR() >= 14 ? "T" : "M");
+  if (!memo || memo.ref !== dados.contratos150 || memo.ref2 !== dados.pimInfo || memo.dia !== momento)
+    memo = { ref: dados.contratos150, ref2: dados.pimInfo, dia: momento, lista: [...montarConfirmacoes(dados.contratos150), ...montarConfirmacoesSp(dados.pimInfo, dados.periciaInfo)] };
   const todas = daEquipe(memo.lista, sessao);
 
   const mesAtual = hoje().slice(0, 7);
@@ -52,14 +55,16 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
     supervisor: multi(spTodos.supervisor),
     vendedor: multi(spTodos.vendedor),
     status: multi(spTodos.status).filter((x): x is StatusConf => x in STATUS_CONF),
+    origem: multi(spTodos.origem).filter((x): x is OrigemConf => x in ORIGEM_CONF),
     q: (sp.q || "").trim(),
     pagina: Math.max(1, Number(sp.pagina) || 1),
   };
   const link = (muda: Record<string, string | number | string[]>) =>
-    montarLink("/confirmacao", { periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, ...muda });
+    montarLink("/confirmacao", { periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, origem: f.origem, q: f.q, ...muda });
 
   const filtrar = (ls: Confirmacao[], ignorar: string[] = []) => {
     let r = ignorar.includes("periodo") ? ls : filtrarPeriodo(ls, f.periodo);
+    if (!ignorar.includes("origem") && f.origem.length) r = r.filter((c) => f.origem.includes(c.origem));
     if (!ignorar.includes("supervisor") && f.supervisor.length) r = r.filter((c) => f.supervisor.includes(c.supervisor));
     if (!ignorar.includes("vendedor") && f.vendedor.length) r = r.filter((c) => f.vendedor.includes(c.vendedor));
     if (!ignorar.includes("q") && f.q) {
@@ -128,7 +133,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
         <div className="secao-titulo" style={{ marginTop: 0 }}>
           <h2>Pagamentos de confirmação</h2>
           <span className="muted small">
-            Comissão da 2ª e 3ª parcela do Individual, paga depois que a parcela do cliente entra.
+            Comissão da 2ª, 3ª e 4ª parcela (Individual, PIM SP e Individual SP), paga depois que a parcela do cliente entra. No dia programado, a partir das 14h, já conta como paga.
           </span>
         </div>
 
@@ -141,7 +146,8 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
             status={ORDEM.map((k) => ({ valor: k, rotulo: STATUS_CONF[k].label }))}
-            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
+            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, origem: f.origem }}
+            origens={(Object.keys(ORIGEM_CONF) as OrigemConf[]).filter((o) => todas.some((c) => c.origem === o)).map((o) => ({ valor: o, rotulo: ORIGEM_CONF[o] }))}
           />
           <p className="muted small" style={{ margin: "8px 2px 0" }}>
             O período é o mês do pagamento ao vendedor. Quando ainda não tem data, vale o mês em que a parcela do cliente entrou ou deveria entrar.
@@ -262,7 +268,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
                         {titulo(c.vendedor)}
                         {mostrarSup && <div className="muted small so-pc">{titulo(c.supervisor)}</div>}
                       </td>
-                      <td data-r="Origem"><span className="tag">{c.parcela}ª parcela</span></td>
+                      <td data-r="Origem"><span className="tag">{c.parcela}ª parcela</span><div className="muted small">{ORIGEM_CONF[c.origem]}</div></td>
                       <td className="r num" data-r="Comissão">
                         {brl(c.valor)}
                         {c.pct && <div className="muted small">{c.pct}</div>}
