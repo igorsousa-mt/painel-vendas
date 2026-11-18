@@ -56,14 +56,15 @@ export function daEquipe<T extends { supervisor: string; codVendedor?: string; v
   return todos.filter((l) => meus.has(l.supervisor));
 }
 
-/** Vendedor: só o que é dele (pelo código de vendedor; sem código na linha, pelo nome). */
+/** Vendedor: só o que é dele — pelo código de vendedor OU pelo nome.
+ *  (nas planilhas de SP o CD VENDEDOR é o código da equipe, compartilhado; lá quem identifica é o nome) */
 function dele<T extends { codVendedor?: string; vendedor?: string }>(todos: T[], s: Sessao): T[] {
   const cods = new Set((s.codigos || []).map((c) => c.trim()));
   const nomes = new Set(s.nomesVend || []);
   if (!cods.size && !nomes.size) return [];
   return todos.filter((l) => {
     const c = String(l.codVendedor || "").trim();
-    return c ? cods.has(c) : !!l.vendedor && nomes.has(norm(l.vendedor));
+    return (!!c && cods.has(c)) || (!!l.vendedor && nomes.has(norm(l.vendedor)));
   });
 }
 
