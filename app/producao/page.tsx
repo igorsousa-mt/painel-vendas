@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
-import { garantirApelidos, apelidar } from "@/lib/data";
+import { garantirApelidos, apelidar, norm } from "@/lib/data";
 import { getProducao, agrupar, somar, somaVazia, type LinhaProd } from "@/lib/producao";
 import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
@@ -26,9 +26,15 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   // o que este login pode ver
   let base: LinhaProd[] = prod.linhas;
   const meus = new Set(sessao.supervisores.map(apelidar));
-  if (!master) base = base.filter((l) => meus.has(l.supervisor));
+  // vendedor: só a própria produção (pelo código de vendedor; sem código, pelo nome)
+  const eVend = sessao.perfil === "vendedor";
+  if (eVend) {
+    const cods = new Set((sessao.codigos || []).map((c) => c.trim()));
+    const nomes = new Set(sessao.nomesVend || []);
+    base = base.filter((l) => (l.cod ? cods.has(String(l.cod).trim()) : nomes.has(norm(l.vendedor))));
+  } else if (!master) base = base.filter((l) => meus.has(l.supervisor));
   // login de um supervisor só: não faz sentido ranking/top 3 de supervisores
-  const soEquipe = !master && meus.size <= 1;
+  const soEquipe = !master && (eVend || meus.size <= 1);
 
   const hoje = new Date();
   const anos = [...new Set(base.map((l) => l.mes.slice(0, 4)))].sort().reverse();
@@ -106,7 +112,12 @@ export default async function Producao({ searchParams }: { searchParams: Promise
         {isDemo && <div className="aviso demo"><b>Modo demonstração</b> — dados fictícios.</div>}
         {prod.erros.map((e) => <div key={e} className="aviso erro">{e}</div>)}
 
-        {soEquipe ? (
+        {eVend ? (
+          <div className="secao-titulo" style={{ marginTop: 0 }}>
+            <h2>Sua produção</h2>
+            <span className="muted small">{titulo(sessao.nome)} · vidas e valor das suas vendas</span>
+          </div>
+        ) : soEquipe ? (
           <div className="secao-titulo" style={{ marginTop: 0 }}>
             <h2>Produção da equipe{meus.size ? ` · ${titulo([...meus][0])}` : ""}</h2>
           </div>
@@ -118,12 +129,13 @@ export default async function Producao({ searchParams }: { searchParams: Promise
         )}
 
         <div className="card card-pad">
-          <AutoForm className="filtros filtros-prod">
+          <AutoForm className={eVend ? "filtros" : "filtros filtros-prod"}>
             <input type="hidden" name="visao" value={visao} />
             <div><label>Ano</label>
               <MultiSelect name="ano" opcoes={(anos.length ? anos : [anoRef]).map((a) => ({ valor: a, rotulo: a }))} marcados={anosF} todos="Todos os anos" nenhum={anoRef} /></div>
             <div><label>Mês</label>
               <MultiSelect name="mes" opcoes={MESES.map((n, i) => ({ valor: String(i + 1), rotulo: n }))} marcados={mesesSel.map(String)} todos="Ano inteiro" /></div>
+            {!eVend && (<>
             <div><label>Classificação</label>
               <MultiSelect name="classificacao" opcoes={opcoes("classificacao", (l) => l.classificacao).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.classificacao} /></div>
             {(master || sessao.supervisores.length > 1) && (
@@ -134,6 +146,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
               <MultiSelect name="praca" opcoes={opcoes("praca", (l) => l.praca).sort(ordemPraca).map((o) => ({ valor: o, rotulo: rotuloPraca(o) }))} marcados={f.praca} todos="Todas" /></div>
             <div><label>Vendedor</label>
               <MultiSelect name="vendedor" opcoes={vendOpcoes.map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.vendedor} vazio="Escolha um supervisor para listar os vendedores" /></div>
+            </>)}
             <div className="acao"><button className="btn" type="submit">Filtrar</button></div>
           </AutoForm>
         </div>
@@ -145,8 +158,8 @@ export default async function Producao({ searchParams }: { searchParams: Promise
           <div className="card kpi destaque"><div className="rot">Total</div><div className="val num">{int(tot.vidas)} vidas</div><div className="sub num"><b>{brl(tot.total)}</b> · ticket {tkt(tot.total, tot.vidas)}</div></div>
         </div>
 
-        <div className="prod-grid">
-          <div>
+        <div className={eVend ? "" : "prod-grid"}>
+          {!eVend && <div>
             <div className="secao-titulo"><h2>Top 3 {visao === "supervisor" ? "supervisores" : "vendedores"}</h2><span className="muted small">{periodoTxt}</span></div>
             <div className="card card-pad podio">
               {top3.length === 0 && <span className="muted">Sem produção no período.</span>}
@@ -158,9 +171,9 @@ export default async function Producao({ searchParams }: { searchParams: Promise
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
           <div>
-            <div className="secao-titulo"><h2>Total de vidas mês a mês</h2><span className="muted small">{anosTxt}</span></div>
+            <div className="secao-titulo"><h2>{eVend ? "Suas vidas mês a mês" : "Total de vidas mês a mês"}</h2><span className="muted small">{anosTxt}</span></div>
             <div className="card card-pad">
               <div className="barras-mes">
                 {porMes.map((x) => (
@@ -175,6 +188,35 @@ export default async function Producao({ searchParams }: { searchParams: Promise
           </div>
         </div>
 
+        {eVend ? (
+          <>
+            <div className="secao-titulo"><h2>Mês a mês</h2><span className="muted small">{periodoTxt}</span></div>
+            <div className="card tabela-wrap">
+              <table className="cartoes">
+                <thead>
+                  <tr>
+                    <th>Mês</th><th className="r">Vidas IND</th><th className="r">Vidas PIM</th><th className="r">Vidas PME</th><th className="r">Total vidas</th>
+                    <th className="r">Valor</th><th className="r">Ticket</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {agrupar(linhas, (l) => l.mes).sort((a, b) => b.nome.localeCompare(a.nome)).map((r) => (
+                    <tr key={r.nome}>
+                      <td className="lead nome">{mesBR(r.nome)}</td>
+                      <td className="r num" data-r="Vidas IND">{int(r.ind)}</td>
+                      <td className="r num" data-r="Vidas PIM">{int(r.pim)}</td>
+                      <td className="r num" data-r="Vidas PME">{r.pme ? int(r.pme) : "—"}</td>
+                      <td className="r num forte" data-r="Total vidas">{int(r.vidas)}</td>
+                      <td className="r num forte" data-r="Valor">{brl(r.total)}</td>
+                      <td className="r num" data-r="Ticket">{tkt(r.total, r.vidas)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {linhas.length === 0 && <div className="vazio">Nenhuma venda sua neste período.</div>}
+            </div>
+          </>
+        ) : (<>
         <div className="secao-titulo"><h2>Ranking de produção</h2><span className="muted small">{int(ranking.length)} {visao === "supervisor" ? "supervisores" : "vendedores"}</span></div>
         <div className="card tabela-wrap">
           <table className="cartoes ranking-prod">
@@ -229,6 +271,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
             </div>
           )}
         </div>
+        </>)}
 
         <div className="rodape-info">
           <span>Atualizado às {prod.em.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}</span>
