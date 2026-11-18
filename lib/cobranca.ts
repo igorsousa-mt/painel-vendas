@@ -1,6 +1,7 @@
 // Pagamentos de confirmação (2ª e 3ª parcela do vendedor, aba Pgtos 150%) e inadimplência
-// (Individual NE pela Pgtos 150%; PIM e Perícia SP pela planilha NDI SP).
+// (Individual NE pela Pgtos 150%; PIM pela COBRANÇAS PIM; PIM e Perícia SP pela planilha NDI SP).
 import type { Lancamento } from "./data";
+import type { ContratoPim } from "./pimGeral";
 
 // ======================= Pgtos 150% =======================
 
@@ -242,9 +243,10 @@ export const SITUACAO: Record<Situacao, { label: string; cor: string; ajuda: str
   completo: { label: "Completo", cor: "verde", ajuda: "Pagou todas as parcelas da regra" },
 };
 
-export type BaseInad = "ne" | "pim" | "pericia" | "vitalicio";
+export type BaseInad = "ne" | "pim_ne" | "pim" | "pericia" | "vitalicio";
 export const BASES: Record<BaseInad, { label: string; curto: string; unidade: string }> = {
   ne: { label: "Individual", curto: "Individual", unidade: "contratos" },
+  pim_ne: { label: "PIM Fortaleza", curto: "PIM Fortaleza", unidade: "empresas" },
   pim: { label: "PIM SP", curto: "PIM SP", unidade: "empresas" },
   pericia: { label: "Individual SP", curto: "Individual SP", unidade: "clientes" },
   vitalicio: { label: "Vitalício PIM", curto: "Vitalício PIM", unidade: "empresas" },
@@ -308,6 +310,42 @@ export function inadNe(cs: Contrato150[], ref = mesReferencia()): ItemInad[] {
       emAberto: situacao === "inadimplente" || situacao === "atencao" ? c.valorContrato * faltam.length : 0,
       comissaoTravada: situacao === "inadimplente" || situacao === "atencao" ? travada : 0,
       regra: c.pct,
+      mes: mv,
+    });
+  }
+  return out;
+}
+
+/** PIM (fora de SP): mesma regra do Individual — 2ª, 3ª e 4ª parcela do cliente. */
+export function inadPimNe(cs: ContratoPim[], ref = mesReferencia()): ItemInad[] {
+  const out: ItemInad[] = [];
+  for (const c of cs) {
+    if (c.cancelado || !c.entrada || c.entrada > ref) continue;
+    const mv = c.entrada;
+    const m = c.e4 ? 4 : c.e3 ? 3 : c.e2 ? 2 : 1;
+    const esperado = Math.min(4, difMes(mv, ref) + 1);
+    const ultimoMes = (m === 4 ? c.m4 : m === 3 ? c.m3 : m === 2 ? c.m2 : "") || somaMes(mv, m - 1);
+    const faltam: number[] = [];
+    for (let n = m + 1; n <= esperado; n++) faltam.push(n);
+    const situacao: Situacao = m >= 4 ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
+    out.push({
+      id: "pimne|" + c.proposta + "|" + c.empresa + "|" + c.codVendedor,
+      base: "pim_ne",
+      codigo: c.proposta,
+      cliente: c.empresa,
+      vendedor: c.vendedor,
+      codVendedor: c.codVendedor,
+      supervisor: c.supervisor,
+      entrada: mv,
+      ultima: m,
+      ultimoMes,
+      faltando: faltam.map(ord).join(", "),
+      situacao,
+      avaliado: mv <= somaMes(ref, -2),
+      valorParcela: c.valor,
+      recebido: c.valor * m,
+      emAberto: situacao === "inadimplente" || situacao === "atencao" ? c.valor * faltam.length : 0,
+      comissaoTravada: 0,
       mes: mv,
     });
   }
