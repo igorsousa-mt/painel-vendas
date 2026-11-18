@@ -26,12 +26,12 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   // o que este login pode ver
   let base: LinhaProd[] = prod.linhas;
   const meus = new Set(sessao.supervisores.map(apelidar));
-  // vendedor: só a própria produção (pelo código de vendedor; sem código, pelo nome)
+  // vendedor: só a própria produção (pelo código de vendedor OU pelo nome, como nas outras telas)
   const eVend = sessao.perfil === "vendedor";
   if (eVend) {
     const cods = new Set((sessao.codigos || []).map((c) => c.trim()));
     const nomes = new Set(sessao.nomesVend || []);
-    base = base.filter((l) => (l.cod ? cods.has(String(l.cod).trim()) : nomes.has(norm(l.vendedor))));
+    base = base.filter((l) => (!!l.cod && cods.has(String(l.cod).trim())) || (!!l.vendedor && nomes.has(norm(l.vendedor))));
   } else if (!master) base = base.filter((l) => meus.has(l.supervisor));
   // login de um supervisor só: não faz sentido ranking/top 3 de supervisores
   const soEquipe = !master && (eVend || meus.size <= 1);
