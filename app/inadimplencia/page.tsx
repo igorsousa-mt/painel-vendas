@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
-import { getDados, apelidar } from "@/lib/data";
+import { getDados, apelidar, garantirApelidos } from "@/lib/data";
 import { getPimGeral } from "@/lib/pimGeral";
 import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
 import {
@@ -53,7 +53,8 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const sessao = await exigirTela("inadimplencia");
   const spTodos = await searchParams;
   const sp = um(spTodos); // filtros de uma opção; os de várias usam multi(spTodos.x)
-  const [dados, pimNe] = await Promise.all([getDados(), getPimGeral()]);
+  // apelidos antes do PIM Fortaleza (quando o painel liga pelo snapshot, eles ainda não foram lidos)
+  const [dados, pimNe] = await Promise.all([getDados(), getPimGeral(), garantirApelidos()]);
   const master = sessao.perfil === "master";
   const ref = mesReferencia();
 
