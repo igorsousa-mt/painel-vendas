@@ -84,15 +84,19 @@ export const STATUS_CONF: Record<StatusConf, { label: string; cor: string; ajuda
   nao_entrou: { label: "Não entrou", cor: "vermelho", ajuda: "A parcela do cliente deveria ter entrado há mais de um mês e não entrou (inadimplente)" },
 };
 
+export type OrigemConf = "ind_ne" | "pim_sp" | "ind_sp";
+export const ORIGEM_CONF: Record<OrigemConf, string> = { ind_ne: "Individual", pim_sp: "PIM SP", ind_sp: "Individual SP" };
+
 export type Confirmacao = {
   id: string;
+  origem: OrigemConf;
   contrato: string;
   cliente: string;
   vendedor: string;
   codVendedor: string;
   supervisor: string;
   filial: string;
-  parcela: 2 | 3;
+  parcela: 2 | 3 | 4;
   valor: number;
   dataVenda: string;
   periodo: string; // quando a parcela do cliente entrou (texto da planilha)
@@ -105,6 +109,18 @@ export type Confirmacao = {
   parcelas: ["paga" | "pendente" | "nao_prevista", "paga" | "pendente" | "nao_prevista", "paga" | "pendente" | "nao_prevista"];
 };
 
+/** hora cheia em Brasília (0–23) */
+export const horaBR = () => Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }));
+/**
+ * O pagamento ao vendedor sai sempre na data programada: a partir das 14h do dia (Brasília)
+ * a parcela já conta como paga, mesmo que a planilha ainda não tenha sido atualizada.
+ */
+export function jaPago(dt: string) {
+  if (!dt) return false;
+  const hj = hoje();
+  return dt < hj || (dt === hj && horaBR() >= 14);
+}
+
 export function montarConfirmacoes(cs: Contrato150[], ref = mesReferencia()): Confirmacao[] {
   const out: Confirmacao[] = [];
   const hj = hoje();
@@ -113,8 +129,8 @@ export function montarConfirmacoes(cs: Contrato150[], ref = mesReferencia()): Co
     const mv = c.dataVenda.slice(0, 7);
     const parcelas: Confirmacao["parcelas"] = [
       c.dt1 && c.dt1 <= hj ? "paga" : "pendente",
-      c.s2 ? "paga" : c.e2 || c.v2 ? "pendente" : "nao_prevista",
-      c.s3 ? "paga" : c.e3 || c.v3 ? "pendente" : "nao_prevista",
+      c.s2 || (c.e2 && jaPago(c.d2)) ? "paga" : c.e2 || c.v2 ? "pendente" : "nao_prevista",
+      c.s3 || (c.e3 && jaPago(c.d3)) ? "paga" : c.e3 || c.v3 ? "pendente" : "nao_prevista",
     ];
     for (const n of [2, 3] as const) {
       const valor = n === 2 ? c.v2 : c.v3;
@@ -128,10 +144,11 @@ export function montarConfirmacoes(cs: Contrato150[], ref = mesReferencia()): Co
       const status: StatusConf = realizada
         ? "pago"
         : entrou
-          ? dt ? "programado" : "a_programar"
+          ? dt ? (jaPago(dt) ? "pago" : "programado") : "a_programar"
           : previsto <= somaMes(ref, -1) ? "nao_entrou" : "aguardando";
       out.push({
         id: c.contrato + "|" + c.codVendedor + "|" + n,
+        origem: "ind_ne",
         contrato: c.contrato,
         cliente: c.cliente,
         vendedor: c.vendedor,
@@ -150,6 +167,67 @@ export function montarConfirmacoes(cs: Contrato150[], ref = mesReferencia()): Co
         parcelas,
       });
     }
+  }
+  return out;
+}
+
+/**
+ * NDI SP (abas PIM e PERICIA): comissão da 2ª, 3ª e 4ª parcela, uma linha por empresa (PIM) ou
+ * cliente (Individual SP) + parcela. A planilha marca "PAGO"/"PAGO 50%" já com a data programada
+ * (às vezes futura): até a data (14h) é "programado"; depois, "pago". Repique, empresa, cancelado,
+ * estorno e retido não são pagamento ao vendedor e ficam de fora.
+ */
+export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancamento[]): Confirmacao[] {
+  type G = { origem: OrigemConf; chave: string; n: number; ls: Lancamento[] };
+  const grupos = new Map<string, G>();
+  const parcelasDe = new Map<string, Map<number, boolean>>(); // chave -> parcela -> paga
+  const fora = new Set(["empresa", "repique", "cancelado", "estorno", "retido"]);
+  const somar = (origem: OrigemConf, lista: Lancamento[]) => {
+    for (const l of lista) {
+      const n = parseInt(l.parcela, 10);
+      if (!Number.isFinite(n) || n < 1 || fora.has(l.status)) continue;
+      const chave = origem === "pim_sp" ? String(l.contrato || "").trim().toUpperCase().slice(0, 5) : String(l.contrato || "").trim().toUpperCase();
+      if (!chave) continue;
+      const pagou = (l.status === "pago" && (!l.dataPgto || jaPago(l.dataPgto))) || (l.status === "programado" && jaPago(l.dataPgto));
+      const pm = parcelasDe.get(origem + chave) || parcelasDe.set(origem + chave, new Map()).get(origem + chave)!;
+      pm.set(n, (pm.get(n) || false) || pagou);
+      if (n < 2 || n > 4) continue;
+      const k = `${origem}|${chave}|${n}|${l.codVendedor}`;
+      (grupos.get(k) || grupos.set(k, { origem, chave, n, ls: [] }).get(k)!).ls.push(l);
+    }
+  };
+  somar("pim_sp", pimInfo);
+  somar("ind_sp", periciaInfo);
+  const out: Confirmacao[] = [];
+  for (const [k, g] of grupos) {
+    const l0 = g.ls[0];
+    const dt = g.ls.reduce((m, l) => (l.dataPgto > m ? l.dataPgto : m), "");
+    const marcadoPago = g.ls.some((l) => l.status === "pago");
+    const status: StatusConf = dt ? (jaPago(dt) ? "pago" : "programado") : marcadoPago ? "pago" : "a_programar";
+    const venc = g.ls.reduce((m, l) => (!m || (l.dataVenda && l.dataVenda < m) ? l.dataVenda : m), "");
+    const pm = parcelasDe.get(g.origem + g.chave) || new Map<number, boolean>();
+    const dot = (n: number) => (pm.get(n) ? "paga" : pm.has(n) ? "pendente" : "nao_prevista") as "paga" | "pendente" | "nao_prevista";
+    const mesCliente = venc.slice(0, 7);
+    out.push({
+      id: k,
+      origem: g.origem,
+      contrato: g.chave,
+      cliente: g.origem === "pim_sp" ? l0.empresa || l0.cliente : l0.cliente,
+      vendedor: l0.vendedor,
+      codVendedor: l0.codVendedor,
+      supervisor: l0.supervisor,
+      filial: l0.filial,
+      parcela: g.n as 2 | 3 | 4,
+      valor: g.ls.reduce((s, l) => s + (l.valor || 0), 0),
+      dataVenda: venc,
+      periodo: "",
+      mesCliente,
+      dataPgto: dt,
+      status,
+      mes: dt ? dt.slice(0, 7) : mesCliente,
+      pct: l0.percentual,
+      parcelas: [dot(1), dot(2), dot(3)],
+    });
   }
   return out;
 }
