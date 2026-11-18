@@ -63,8 +63,15 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
       .map((r, i) => ({
         login: String(r[0] || "").trim().toLowerCase(),
         nome: String(r[1] || "").trim(),
-        perfil: (norm(r[2]) === "MASTER" ? "master" : norm(r[2]) === "GERENTE" ? "gerente" : /COBRAN/.test(norm(r[2])) ? "cobranca" : "supervisor") as Perfil,
-        supervisores: String(r[3] || "").split(/[;,]/).map(norm).filter(Boolean),
+        perfil: (norm(r[2]) === "MASTER" ? "master" : norm(r[2]) === "GERENTE" ? "gerente" : /COBRAN/.test(norm(r[2])) ? "cobranca" : norm(r[2]) === "VENDEDOR" ? "vendedor" : "supervisor") as Perfil,
+        supervisores: norm(r[2]) === "VENDEDOR" ? [] : String(r[3] || "").split(/[;,]/).map(norm).filter(Boolean),
+        // perfil VENDEDOR cadastrado aqui (ex.: acesso de teste): coluna D = códigos e/ou nomes do vendedor
+        ...(norm(r[2]) === "VENDEDOR"
+          ? (() => {
+              const itens = String(r[3] || "").split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+              return { codigos: itens.filter((x) => /^\d+$/.test(x)), nomesVend: itens.filter((x) => !/^\d+$/.test(x)).map(norm) };
+            })()
+          : {}),
         senhaHash: String(r[4] || "").trim(),
         ativo: norm(r[5] || "SIM") !== "NAO",
         trocarSenha: norm(r[6]) === "SIM",
@@ -127,8 +134,8 @@ export async function salvarUsuario(dados: {
   const linha = [
     dados.login,
     dados.nome,
-    dados.perfil === "master" ? "MASTER" : dados.perfil === "gerente" ? "GERENTE" : dados.perfil === "cobranca" ? "COBRANCA" : "SUPERVISOR",
-    dados.supervisores.join(", "),
+    dados.perfil === "master" ? "MASTER" : dados.perfil === "gerente" ? "GERENTE" : dados.perfil === "cobranca" ? "COBRANCA" : dados.perfil === "vendedor" ? "VENDEDOR" : "SUPERVISOR",
+    (dados.perfil === "vendedor" && existente ? [...(existente.codigos || []), ...(existente.nomesVend || [])] : dados.supervisores).join(", "),
     senhaHash,
     dados.ativo ? "SIM" : "NAO",
     (dados.senha ? dados.trocarSenha ?? true : existente?.trocarSenha) ? "SIM" : "NAO",
@@ -149,13 +156,13 @@ export async function salvarUsuario(dados: {
 export async function trocarMinhaSenha(login: string, atual: string, nova: string): Promise<string | null> {
   let u = await acharUsuario(login);
   if (u && u.linha && !(await bcrypt.compare(atual, u.senhaHash))) u = await acharUsuario(login, true); // lista deste servidor pode estar velha
-  if (u?.perfil === "vendedor" && !(await bcrypt.compare(atual, u.senhaHash))) u = await acharUsuario(login, true);
+  if (u?.perfil === "vendedor" && !u.linha && !(await bcrypt.compare(atual, u.senhaHash))) u = await acharUsuario(login, true);
   if (!u || (!u.linha && u.perfil !== "vendedor")) return "Este login não pode trocar a senha por aqui.";
   if (!(await bcrypt.compare(atual, u.senhaHash))) return "A senha atual está incorreta.";
   if (nova.length < 6) return "A nova senha precisa ter pelo menos 6 caracteres.";
   if (nova === atual) return "A nova senha precisa ser diferente da atual.";
   if (/^(123456|1234567|12345678|654321|000000|111111)$/.test(nova)) return "Escolha uma senha menos óbvia.";
-  if (u.perfil === "vendedor") {
+  if (u.perfil === "vendedor" && !u.linha) {
     if (soCpf(nova) === u.login) return "A senha não pode ser o seu CPF.";
     await salvarSenhaVendedor(u.login, u.nome, nova);
   } else await salvarUsuario({ login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, senha: nova, ativo: u.ativo, trocarSenha: false });
