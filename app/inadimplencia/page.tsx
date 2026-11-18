@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
 import { getDados, apelidar } from "@/lib/data";
+import { getPimGeral } from "@/lib/pimGeral";
 import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
 import {
-  inadNe, inadPim, inadPericia, inadVitalicio, mesReferencia, somaMes, hoje,
+  inadNe, inadPimNe, inadPim, inadPericia, inadVitalicio, mesReferencia, somaMes, hoje,
   SITUACAO, BASES, type Situacao, type BaseInad, type ItemInad,
 } from "@/lib/cobranca";
 import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
@@ -52,17 +53,18 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const sessao = await exigirTela("inadimplencia");
   const spTodos = await searchParams;
   const sp = um(spTodos); // filtros de uma opção; os de várias usam multi(spTodos.x)
-  const dados = await getDados();
+  const [dados, pimNe] = await Promise.all([getDados(), getPimGeral()]);
   const master = sessao.perfil === "master";
   const ref = mesReferencia();
 
-  if (!memo || memo.ref !== dados || memo.mes !== ref) {
+  if (!memo || memo.ref !== dados || memo.ref2 !== pimNe || memo.mes !== ref) {
     memo = {
       ref: dados,
-      ref2: null,
+      ref2: pimNe,
       mes: ref,
       itens: {
         ne: inadNe(dados.contratos150, ref),
+        pim_ne: inadPimNe(pimNe.lista, ref).map((i) => ({ ...i, supervisor: apelidar(i.supervisor) })),
         pim: inadPim(dados.pimInfo, ref),
         pericia: inadPericia(dados.periciaInfo, ref),
         vitalicio: inadVitalicio(dados.pimInfo, dados.lancamentos.filter((l) => l.fonte === "vit_pim"), ref),
@@ -76,7 +78,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const origens = bases.filter((b) => meus[b].length);
   const origensSel = multi(spTodos.origem).filter((o): o is BaseInad => bases.includes(o as BaseInad));
   const origem = origensSel.length === 1 ? origensSel[0] : ""; // uma origem só: textos e colunas dela
-  const incluidas: BaseInad[] = origensSel.length ? origensSel : (["ne", "pim", "pericia"] as BaseInad[]).filter((b) => bases.includes(b));
+  const incluidas: BaseInad[] = origensSel.length ? origensSel : (["ne", "pim_ne", "pim", "pericia"] as BaseInad[]).filter((b) => bases.includes(b));
   const todos = incluidas.flatMap((b) => meus[b] || []);
   const base: BaseInad | "todas" = origem || "todas";
   const B = origem
@@ -151,22 +153,23 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const maxPct = Math.max(0.1, ...porMes.map((m) => (m.aval ? m.inad / m.aval : 0)));
 
   const vit = base === "vitalicio";
-  const rotAberto = base === "ne" ? "Mensalidades em aberto" : vit ? "Vitalício perdido por mês" : base === "todas" ? "Em aberto" : "Deixou de receber";
+  const rotAberto = base === "ne" || base === "pim_ne" ? "Mensalidades em aberto" : vit ? "Vitalício perdido por mês" : base === "todas" ? "Em aberto" : "Deixou de receber";
   const subAberto =
-    base === "ne"
+    base === "ne" || base === "pim_ne"
       ? "valor das parcelas do cliente que não entraram"
       : vit
         ? "4% da parcela de cada empresa sem vitalício"
         : base === "todas"
           ? "mensalidades do Individual e PIM Fortaleza + comissão do SP que não entrou"
           : "comissão da empresa nas parcelas que não entraram";
-  const colAberto = base === "ne" ? "Em aberto" : vit ? "Por mês" : base === "todas" ? "Em aberto" : "Deixou de receber";
+  const colAberto = base === "ne" || base === "pim_ne" ? "Em aberto" : vit ? "Por mês" : base === "todas" ? "Em aberto" : "Deixou de receber";
 
   return (
     <>
       <Topo sessao={sessao} ativo="inadimplencia" />
       <main>
         {dados.erros.map((e) => <div key={e} className="aviso erro">{e}</div>)}
+        {master && pimNe.erro && <div className="aviso">{pimNe.erro}</div>}
 
         <div className="secao-titulo" style={{ marginTop: 0 }}>
           <h2>Inadimplência{origensSel.length ? ` · ${B.curto}` : ""}</h2>
@@ -312,7 +315,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                     <th>Entrada</th>
                     <th>Última parcela</th>
                     <th>Faltando</th>
-                    <th className="r">{base === "ne" ? "Mensalidade" : "Parcela"}</th>
+                    <th className="r">{base === "ne" || base === "pim_ne" ? "Mensalidade" : "Parcela"}</th>
                     <th className="r">{colAberto}</th>
                     <th>Situação</th>
                   </tr>
@@ -367,6 +370,12 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
               <li>
                 <b>Individual</b>: cada contrato vendido a partir de jan/2024. Olha a 2ª, 3ª e 4ª parcela do cliente.
                 <b> Em aberto</b>: mensalidade × parcelas que não entraram. <b>Comissão travada</b>: 2ª/3ª do vendedor de 50% que não sai enquanto a parcela não entrar.
+              </li>
+            )}
+            {tem("pim_ne") && (
+              <li>
+                <b>PIM Fortaleza</b> (planilha COBRANÇAS PIM, separada do SP): cada empresa, pela coluna Ano/Mês. Olha a 2ª, 3ª e 4ª parcela do cliente (Segunda, Terceira e Quarta = PG), como no Individual.
+                <b> Em aberto</b>: mensalidade × parcelas que não entraram. Empresas canceladas ficam de fora.
               </li>
             )}
             {tem("pim") && (
