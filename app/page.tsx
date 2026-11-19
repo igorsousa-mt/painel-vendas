@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { exigirSessao, exigirTela } from "@/lib/auth";
 import { getDados, STATUS, FONTES, type StatusKey, type FonteKey, type Lancamento } from "@/lib/data";
-import { lerFiltros, visiveis, aplicar, resumir, ranking, mesesDisponiveis, montarLink, type Filtros } from "@/lib/consulta";
+import { lerFiltros, visiveis, aplicar, resumir, ranking, mesesDisponiveis, montarLink, chavePraca, type Filtros } from "@/lib/consulta";
+import { rotuloPraca, ordemPraca } from "@/lib/pracas";
 import { brl, brlCurto, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
 import Topo from "@/components/Topo";
@@ -22,7 +23,7 @@ async function atualizar(formData: FormData) {
 }
 
 function href(f: Filtros, muda: Partial<Record<keyof Filtros, string | number | string[]>>) {
-  return montarLink("/", { fonte: f.fonte, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, ...muda });
+  return montarLink("/", { fonte: f.fonte, periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, ...muda });
 }
 
 function Selo({ s }: { s: StatusKey }) {
@@ -80,6 +81,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
     { valor: "12m", rotulo: "Últimos 12 meses" },
     { valor: "todos", rotulo: "Todo o histórico" },
   ];
+  const pracasLista = [...new Set(aplicar(meus, f, ["praca", "status", "q", "pagina"]).map((l) => chavePraca(l.filial)).filter(Boolean))].sort(ordemPraca);
   const baseSup = aplicar(meus, f, ["supervisor", "vendedor", "status", "q", "pagina"]);
   const supervisoresLista = [...new Set(meus.map((l) => l.supervisor).filter(Boolean))].sort();
   const mostrarSup = master || supervisoresLista.length > 1;
@@ -116,7 +118,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
   const maxRank = Math.max(1, ...rank.map((r) => r.valor));
 
   const urlAtual = href(f, { pagina });
-  const qsExport = montarLink("", { fonte: f.fonte, periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }).replace(/^\?/, "");
+  const qsExport = montarLink("", { fonte: f.fonte, periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }).replace(/^\?/, "");
 
   return (
     <>
@@ -149,10 +151,11 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
           <FiltrosForm
             periodos={periodos}
             periodoPadrao={`Este mês (${mesBR(mesAtual)})`}
+            pracas={pracasLista.map((p) => ({ valor: p, rotulo: rotuloPraca(p) }))}
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
             status={(Object.keys(STATUS) as StatusKey[]).map((k) => ({ valor: k, rotulo: STATUS[k].label }))}
-            valores={{ periodo: f.periodo, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
+            valores={{ periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
           />
         </div>
 
