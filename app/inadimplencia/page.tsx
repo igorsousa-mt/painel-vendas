@@ -120,7 +120,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const supervisoresLista = [...new Set(todos.map((i) => i.supervisor).filter(Boolean))].sort();
   const mostrarSup = master || supervisoresLista.length > 1;
   const todosVend = [...new Set(filtrar(todos, ["vendedor", "q"]).map((i) => i.vendedor).filter(Boolean))].sort();
-  const vendedores = todosVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : todosVend;
+  const vendedores = todosVend; // a busca do filtro dá conta de listas grandes
 
   const doFiltro = filtrar(todos);
   const avaliados = doFiltro.filter((i) => i.avaliado);
