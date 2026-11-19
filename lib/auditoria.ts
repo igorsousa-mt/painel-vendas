@@ -14,6 +14,7 @@ export const STATUS_AUD: Record<StatusAud, { label: string; cor: string; dica: s
 export type ItemAud = {
   proposta: string;
   vendedor: string;
+  codVendedor: string; // COD VEND (para o acesso do vendedor)
   cliente: string;
   data: string; // yyyy-mm-dd — última atualização do caso
   statusTexto: string;
@@ -68,6 +69,7 @@ async function lerAuditoria(): Promise<Cache> {
       .map((r) => ({
         proposta: String(r[0] || "").trim(),
         vendedor: String(r[3] || "").trim(),
+        codVendedor: String(r[2] || "").trim(),
         cliente: String(r[5] || "").trim(),
         data: data(String(r[19] || "")),
         statusTexto: String(r[21] || "").trim(),
