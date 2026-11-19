@@ -137,6 +137,39 @@ async function vendeuRecente(): Promise<Recentes> {
 
 export type AcessoVendedor = Vendedor & { senhaHash: string; trocarSenha: boolean; ativo: boolean };
 
+// ---------- CPFs bloqueados (aba "Bloqueio CPF" do Acessos Painel) ----------
+// Supervisores entram só pelo login de supervisor: o CPF deles não abre a tela de vendedor.
+// A = CPF, B = nome completo (sem CPF, bloqueia pelo nome).
+const ABA_BLOQUEIO = "Bloqueio CPF";
+type CacheBloq = { cpfs: Set<string>; nomes: Set<string>; em: number };
+let bloq: CacheBloq | null = null;
+
+async function lerBloqueio(forcar = false): Promise<CacheBloq> {
+  if (!forcar && bloq && Date.now() - bloq.em < 5 * 60_000) return bloq;
+  try {
+    const [rows] = await batchGet(config.acessosSheetId, [`'${ABA_BLOQUEIO}'!A2:B`]);
+    const cpfs = new Set<string>();
+    const nomes = new Set<string>();
+    for (const r of rows) {
+      const c = soCpf(r[0]);
+      if (c) cpfs.add(c);
+      const n = norm(String(r[1] || ""));
+      if (n) nomes.add(n);
+    }
+    bloq = { cpfs, nomes, em: Date.now() };
+  } catch (e) {
+    console.error("Falha lendo aba Bloqueio CPF:", e);
+    if (!bloq) return { cpfs: new Set(), nomes: new Set(), em: 0 };
+  }
+  return bloq!;
+}
+
+async function bloqueado(cpf: string, v: Vendedor, forcar: boolean) {
+  const b = await lerBloqueio(forcar);
+  if (b.cpfs.has(cpf)) return true;
+  return [norm(v.nome), ...v.nomes].some((n) => !!n && b.nomes.has(n));
+}
+
 /** Procura o vendedor pelo CPF. null = CPF fora da aba Vendedores. */
 export async function acharVendedor(login: string, forcar = false): Promise<AcessoVendedor | null> {
   if (isDemo || !config.acessosSheetId) return null;
@@ -146,6 +179,7 @@ export async function acharVendedor(login: string, forcar = false): Promise<Aces
   const rec = await vendeuRecente();
   const v = cad.porCpf.get(cpf) || (await pelaNibo(cpf, cad, rec));
   if (!v) return null;
+  if (await bloqueado(cpf, v, forcar)) return null;
   const ativo = v.codigos.some((c) => rec.codigos.has(c)) || v.nomes.some((n) => rec.nomes.has(n));
   const s = (await lerSenhas(forcar)).porCpf.get(cpf);
   return { ...v, ativo, senhaHash: s?.hash || HASH_PADRAO, trocarSenha: !s };
