@@ -71,7 +71,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
         {vend && (
           <div className="card card-pad" style={{ marginBottom: 14 }}>
             <b>Vendedores</b>
-            <span className="muted small"> · entram com o CPF e a senha {SENHA_PADRAO} no 1º acesso (o painel obriga a criar a própria senha) e veem só as próprias vendas em Pagamentos, Produção, Confirmação e Inadimplência.</span>
+            <span className="muted small"> · entram com o CPF e a senha {SENHA_PADRAO} no 1º acesso (o painel obriga a criar a própria senha) e veem só as próprias vendas em Adesões, Produção, Confirmação, Inadimplência e Auditoria.</span>
             <div className="small" style={{ marginTop: 6 }}>
               <b>{vend.liberados}</b> com acesso liberado (venderam nos últimos 3 meses) · <b>{vend.comCpf}</b> com CPF na aba Vendedores · <b>{vend.criaramSenha}</b> já criaram a senha
             </div>
