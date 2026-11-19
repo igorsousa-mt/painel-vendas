@@ -20,8 +20,8 @@ const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { minimumFractio
 const corPct = (v: number) => (v >= 0.25 ? "var(--vermelho)" : v >= 0.12 ? "var(--amarelo)" : "var(--verde)");
 
 // cálculo pesado: guarda por base de dados (troca a cada atualização das planilhas)
-// itens3: a mesma conta só até a 3ª parcela (visão de supervisor e vendedor)
-let memo: { ref: unknown; ref2: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>>; itens3?: Partial<Record<BaseInad, ItemInad[]>> } | null = null;
+// itens3: a mesma conta só até a 3ª parcela (visão de supervisor e vendedor); perd3: comissão perdida de cada item (até a 3ª), para todos
+let memo: { ref: unknown; ref2: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>>; itens3?: Partial<Record<BaseInad, ItemInad[]>>; perd3?: Map<string, number> } | null = null;
 
 function Selo({ s }: { s: Situacao }) {
   const st = SITUACAO[s];
@@ -58,7 +58,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const [dados, pimNe] = await Promise.all([getDados(), getPimGeral(), garantirApelidos()]);
   const master = sessao.perfil === "master";
   const eVend = sessao.perfil === "vendedor";
-  // supervisor e vendedor: só até a 3ª parcela + comissão perdida (master, gerente e cobrança seguem como antes)
+  // supervisor e vendedor: só até a 3ª parcela (master, gerente e cobrança veem tudo); comissão perdida aparece para todos
   const restrito = eVend || sessao.perfil === "supervisor";
   const ref = mesReferencia();
 
@@ -76,13 +76,14 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
       },
     };
   }
-  if (restrito && !memo.itens3) {
+  if (!memo.itens3) {
     memo.itens3 = {
       ne: inadNe(dados.contratos150, ref, 3),
       pim_ne: inadPimNe(pimNe.lista, ref, 3).map((i) => ({ ...i, supervisor: apelidar(i.supervisor) })),
       pim: inadPim(dados.pimInfo, ref, 3),
       pericia: inadPericia(dados.periciaInfo, ref, 3),
     };
+    memo.perd3 = new Map(Object.values(memo.itens3).flatMap((ls) => (ls || []).map((i) => [i.id, i.emAberto * 0.5] as [string, number])));
   }
   const fonte = restrito ? memo.itens3! : memo.itens;
   // supervisor e gerente não veem o vitalício
@@ -147,8 +148,9 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const emAberto = por.inadimplente.aberto + por.atencao.aberto;
   const so1 = doFiltro.filter((i) => i.situacao === "inadimplente" && i.ultima === 1).length;
   const travada = doFiltro.reduce((a, i) => a + i.comissaoTravada, 0);
-  // comissão perdida (supervisor e vendedor): o vendedor recebe 50% até a 3ª parcela
-  const perdida = (i: ItemInad) => i.emAberto * 0.5;
+  // comissão perdida: o vendedor recebe 50% até a 3ª parcela (no master/gerente/cobrança, pela conta até a 3ª do mesmo cliente)
+  const perd3 = memo.perd3!;
+  const perdida = (i: ItemInad) => (restrito ? i.emAberto * 0.5 : perd3.get(i.id) || 0);
   const perdidaTotal = doFiltro.reduce((a, i) => a + perdida(i), 0);
 
   // lista: sem filtro de situação, mostra só inadimplentes e atenção
@@ -208,7 +210,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
           />
         </div>
 
-        <div className={restrito ? "kpis kpis-5" : "kpis"}>
+        <div className={vit ? "kpis" : "kpis kpis-5"}>
           <div className="card kpi">
             <div className="rot">Taxa de inadimplência</div>
             <div className="val num" style={{ color: corPct(taxa) }}>{pct(taxa)}</div>
@@ -222,7 +224,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             <div className="val num" style={{ color: emAberto ? "var(--vermelho)" : undefined }}>{brlCurto(emAberto)}</div>
             <div className="sub">{subAberto}</div>
           </div>
-          {restrito && (
+          {!vit && (
             <div className="card kpi">
               <div className="rot">Comissão perdida</div>
               <div className="val num" style={{ color: perdidaTotal ? "var(--vermelho)" : undefined }}>{brlCurto(perdidaTotal)}</div>
@@ -342,7 +344,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                     {!eVend && <th className="r">{base === "ne" || base === "pim_ne" ? "Mensalidade" : "Parcela"}</th>}
                     {!eVend && <th className="r">{colAberto}</th>}
                     <th>Situação</th>
-                    {restrito && <th className="r">Comissão perdida</th>}
+                    {!vit && <th className="r">Comissão perdida</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -366,7 +368,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                       {!eVend && <td className="r num" data-r="Parcela">{brl(i.valorParcela)}</td>}
                       {!eVend && <td className="r num" data-r="Em aberto">{brl(i.emAberto)}</td>}
                       <td data-r="Situação"><Selo s={i.situacao} /></td>
-                      {restrito && <td className="r num" data-r="Comissão perdida">{perdida(i) ? brl(perdida(i)) : "—"}</td>}
+                      {!vit && <td className="r num" data-r="Comissão perdida">{perdida(i) ? brl(perdida(i)) : "—"}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -416,9 +418,9 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                 <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou.
               </li>
             )}
-            {restrito && (
+            {!vit && (
               <li>
-                <b>Comissão perdida</b>: 50% do valor em aberto de cada cliente — o vendedor recebe 50% até a 3ª parcela; a 4ª não entra nesta tela.
+                <b>Comissão perdida</b>: 50% do valor em aberto de cada cliente até a 3ª parcela — o vendedor recebe 50% até a 3ª{restrito ? "; a 4ª não entra nesta tela" : ", então a 4ª não conta aqui"}.
               </li>
             )}
             {vit && (
