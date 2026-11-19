@@ -86,7 +86,7 @@ export default async function Andamento({ searchParams }: { searchParams: Promis
   const LIMITE = 300;
   const lista = [...linhas].sort((a, b) => (b.dataStatus || b.dataEnvio).localeCompare(a.dataStatus || a.dataEnvio));
   const listaVend = opcoes("vendedor", (o) => o.vendedor);
-  const vendOpcoes = listaVend.length > 300 && !f.supervisor.length ? [] : listaVend;
+  const vendOpcoes = listaVend; // a busca do filtro dá conta de listas grandes
 
   const link = (muda: Record<string, string | string[]>) => montarLink("/andamento", { mes, ...f, ...muda });
   const coleta = orc.coleta;
