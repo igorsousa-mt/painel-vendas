@@ -1,3 +1,4 @@
+import { codigoPraca } from "./pracas";
 import type { Lancamento, StatusKey, FonteKey } from "./data";
 import { norm, STATUS, FONTES, apelidar } from "./data";
 import type { Sessao } from "./auth";
@@ -7,10 +8,14 @@ export type Filtros = {
   periodo: string[]; // vários marcados = qualquer um deles: "yyyy-mm" | "3m" | "6m" | "12m" | "todos"
   supervisor: string[]; // vários marcados = qualquer um deles; vazio = todos
   vendedor: string[];
+  praca: string[]; // código da praça (ou o nome, se não for conhecida)
   status: StatusKey[];
   q: string;
   pagina: number;
 };
+
+/** Chave da praça de um lançamento (pela FILIAL): o código conhecido ou o próprio nome. */
+export const chavePraca = (filial: string) => codigoPraca(filial) || norm(filial);
 
 /** Valores de um filtro de várias opções (?sup=A&sup=B). */
 export const multi = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => x.trim()).filter(Boolean);
@@ -33,6 +38,7 @@ export function lerFiltros(sp: Record<string, string | string[] | undefined>, me
     periodo: multi(sp.periodo).length ? multi(sp.periodo) : [mesPadrao],
     supervisor: multi(sp.supervisor).map(norm),
     vendedor: multi(sp.vendedor),
+    praca: multi(sp.praca),
     status: multi(sp.status).filter((x): x is StatusKey => x in STATUS),
     q: s("q").trim(),
     pagina: Math.max(1, Number(s("pagina")) || 1),
@@ -92,6 +98,7 @@ export function aplicar(lista: Lancamento[], f: Filtros, ignorar: (keyof Filtros
   if (usa("periodo")) r = filtrarPeriodo(r, f.periodo);
   if (usa("supervisor") && f.supervisor.length) r = r.filter((l) => f.supervisor.includes(l.supervisor));
   if (usa("vendedor") && f.vendedor.length) r = r.filter((l) => f.vendedor.includes(l.vendedor));
+  if (usa("praca") && f.praca.length) r = r.filter((l) => f.praca.includes(chavePraca(l.filial)));
   if (usa("status") && f.status.length) r = r.filter((l) => f.status.includes(l.status));
   if (usa("q") && f.q) {
     const q = norm(f.q);
