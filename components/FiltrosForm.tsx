@@ -18,6 +18,7 @@ export default function FiltrosForm(props: {
   rota?: string; // página que recebe os filtros (padrão: Pagamentos)
   rotuloStatus?: string;
   manter?: string[]; // parâmetros da URL que não estão no formulário e devem continuar (ex. "base")
+  semStatus?: boolean; // esconde o filtro de status (ex. tela de Estornos)
 }) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -45,7 +46,7 @@ export default function FiltrosForm(props: {
   const v = props.valores;
   const extra = !!props.origens || !!props.pracas;
   // a busca ocupa o que sobrar da linha
-  const outros = 3 + (props.origens ? 1 : 0) + (props.pracas ? 1 : 0) + (props.supervisores ? 1 : 0);
+  const outros = (props.semStatus ? 2 : 3) + (props.origens ? 1 : 0) + (props.pracas ? 1 : 0) + (props.supervisores ? 1 : 0);
   const sobra = (extra ? 6 : 5) - outros;
   return (
     <form
@@ -83,10 +84,12 @@ export default function FiltrosForm(props: {
         <label>Vendedor</label>
         <MultiSelect name="vendedor" opcoes={props.vendedores} marcados={v.vendedor} vazio="Escolha um supervisor para listar os vendedores" />
       </div>
-      <div>
-        <label>{props.rotuloStatus || "Status"}</label>
-        <MultiSelect name="status" opcoes={props.status} marcados={v.status} />
-      </div>
+      {!props.semStatus && (
+        <div>
+          <label>{props.rotuloStatus || "Status"}</label>
+          <MultiSelect name="status" opcoes={props.status} marcados={v.status} />
+        </div>
+      )}
       <div style={sobra > 1 ? { gridColumn: `span ${sobra}` } : undefined}>
         <label>Buscar</label>
         <input name="q" defaultValue={v.q} placeholder="Cliente, contrato, vendedor, empresa…" inputMode="search" />
