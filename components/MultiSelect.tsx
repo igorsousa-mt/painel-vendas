@@ -26,7 +26,7 @@ export default function MultiSelect({
   const [q, setQ] = useState("");
   const ref = useRef<HTMLDetailsElement>(null);
   const campo = useRef<HTMLInputElement>(null);
-  const comBusca = opcoes.length > BUSCA_A_PARTIR;
+  const comBusca = /sup|vend/i.test(name) && opcoes.length > BUSCA_A_PARTIR; // só nos filtros de supervisor e vendedor
   const termo = sem(q.trim());
   const achados = termo ? opcoes.filter((o) => sem(o.rotulo).includes(termo) || sem(o.valor).includes(termo)) : opcoes;
   const muitas = !termo && opcoes.length > MAX_SEM_BUSCA;
