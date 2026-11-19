@@ -82,7 +82,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   const mostrarTodos = sp.todos === "1";
   const rankingVis = mostrarTodos ? ranking : ranking.slice(0, LIMITE);
   const listaVend = opcoes("vendedor", (l) => l.vendedor);
-  const vendOpcoes = listaVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : listaVend;
+  const vendOpcoes = listaVend; // a busca do filtro dá conta de listas grandes
   const top3 = ranking.slice(0, 3);
 
   // mês a mês (anos selecionados, mesmos filtros)
