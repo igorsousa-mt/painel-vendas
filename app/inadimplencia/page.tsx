@@ -20,7 +20,8 @@ const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { minimumFractio
 const corPct = (v: number) => (v >= 0.25 ? "var(--vermelho)" : v >= 0.12 ? "var(--amarelo)" : "var(--verde)");
 
 // cálculo pesado: guarda por base de dados (troca a cada atualização das planilhas)
-let memo: { ref: unknown; ref2: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>> } | null = null;
+// itens3: a mesma conta só até a 3ª parcela (visão de supervisor e vendedor)
+let memo: { ref: unknown; ref2: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>>; itens3?: Partial<Record<BaseInad, ItemInad[]>> } | null = null;
 
 function Selo({ s }: { s: Situacao }) {
   const st = SITUACAO[s];
@@ -56,6 +57,9 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   // apelidos antes do PIM Fortaleza (quando o painel liga pelo snapshot, eles ainda não foram lidos)
   const [dados, pimNe] = await Promise.all([getDados(), getPimGeral(), garantirApelidos()]);
   const master = sessao.perfil === "master";
+  const eVend = sessao.perfil === "vendedor";
+  // supervisor e vendedor: só até a 3ª parcela + comissão perdida (master, gerente e cobrança seguem como antes)
+  const restrito = eVend || sessao.perfil === "supervisor";
   const ref = mesReferencia();
 
   if (!memo || memo.ref !== dados || memo.ref2 !== pimNe || memo.mes !== ref) {
@@ -72,9 +76,18 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
       },
     };
   }
+  if (restrito && !memo.itens3) {
+    memo.itens3 = {
+      ne: inadNe(dados.contratos150, ref, 3),
+      pim_ne: inadPimNe(pimNe.lista, ref, 3).map((i) => ({ ...i, supervisor: apelidar(i.supervisor) })),
+      pim: inadPim(dados.pimInfo, ref, 3),
+      pericia: inadPericia(dados.periciaInfo, ref, 3),
+    };
+  }
+  const fonte = restrito ? memo.itens3! : memo.itens;
   // supervisor e gerente não veem o vitalício
   const bases = (Object.keys(BASES) as BaseInad[]).filter((b) => master || b !== "vitalicio");
-  const meus = Object.fromEntries(bases.map((b) => [b, daEquipe(memo!.itens[b] || [], sessao)])) as Record<BaseInad, ItemInad[]>;
+  const meus = Object.fromEntries(bases.map((b) => [b, daEquipe(fonte[b] || [], sessao)])) as Record<BaseInad, ItemInad[]>;
   // origem: vazio = Individual + PIM Fortaleza + PIM SP + Individual SP juntos (o vitalício só aparece escolhendo a origem)
   const origens = bases.filter((b) => meus[b].length);
   const origensSel = multi(spTodos.origem).filter((o): o is BaseInad => bases.includes(o as BaseInad));
@@ -134,6 +147,9 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const emAberto = por.inadimplente.aberto + por.atencao.aberto;
   const so1 = doFiltro.filter((i) => i.situacao === "inadimplente" && i.ultima === 1).length;
   const travada = doFiltro.reduce((a, i) => a + i.comissaoTravada, 0);
+  // comissão perdida (supervisor e vendedor): o vendedor recebe 50% até a 3ª parcela
+  const perdida = (i: ItemInad) => i.emAberto * 0.5;
+  const perdidaTotal = doFiltro.reduce((a, i) => a + perdida(i), 0);
 
   // lista: sem filtro de situação, mostra só inadimplentes e atenção
   const lista = (f.status.length ? doFiltro.filter((i) => f.status.includes(i.situacao)) : doFiltro.filter((i) => i.situacao === "inadimplente" || i.situacao === "atencao"))
@@ -192,7 +208,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
           />
         </div>
 
-        <div className="kpis">
+        <div className={restrito ? "kpis kpis-5" : "kpis"}>
           <div className="card kpi">
             <div className="rot">Taxa de inadimplência</div>
             <div className="val num" style={{ color: corPct(taxa) }}>{pct(taxa)}</div>
@@ -206,6 +222,13 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             <div className="val num" style={{ color: emAberto ? "var(--vermelho)" : undefined }}>{brlCurto(emAberto)}</div>
             <div className="sub">{subAberto}</div>
           </div>
+          {restrito && (
+            <div className="card kpi">
+              <div className="rot">Comissão perdida</div>
+              <div className="val num" style={{ color: perdidaTotal ? "var(--vermelho)" : undefined }}>{brlCurto(perdidaTotal)}</div>
+              <div className="sub">{eVend ? "sua comissão (50%) nas parcelas que não entraram, até a 3ª" : "comissão dos vendedores (50%) nas parcelas que não entraram, até a 3ª"}</div>
+            </div>
+          )}
           <div className="card kpi">
             <div className="rot">{vit ? "Sem vitalício lançado" : "Pararam na 1ª parcela"}</div>
             <div className="val num">{int(vit ? por.inadimplente.qtd : so1)}</div>
@@ -316,9 +339,10 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                     <th>Entrada</th>
                     <th>Última parcela</th>
                     <th>Faltando</th>
-                    <th className="r">{base === "ne" || base === "pim_ne" ? "Mensalidade" : "Parcela"}</th>
-                    <th className="r">{colAberto}</th>
+                    {!eVend && <th className="r">{base === "ne" || base === "pim_ne" ? "Mensalidade" : "Parcela"}</th>}
+                    {!eVend && <th className="r">{colAberto}</th>}
                     <th>Situação</th>
+                    {restrito && <th className="r">Comissão perdida</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -339,9 +363,10 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                       <td className="num" data-r="Entrada">{mesBR(i.entrada)}</td>
                       <td className="num" data-r="Última parcela">{i.ultima}ª · {i.ultimoMes ? mesBR(i.ultimoMes) : "—"}</td>
                       <td data-r="Faltando">{i.faltando || "—"}</td>
-                      <td className="r num" data-r="Parcela">{brl(i.valorParcela)}</td>
-                      <td className="r num" data-r="Em aberto">{brl(i.emAberto)}</td>
+                      {!eVend && <td className="r num" data-r="Parcela">{brl(i.valorParcela)}</td>}
+                      {!eVend && <td className="r num" data-r="Em aberto">{brl(i.emAberto)}</td>}
                       <td data-r="Situação"><Selo s={i.situacao} /></td>
+                      {restrito && <td className="r num" data-r="Comissão perdida">{perdida(i) ? brl(perdida(i)) : "—"}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -369,26 +394,31 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             </li>
             {tem("ne") && (
               <li>
-                <b>Individual</b>: cada contrato vendido a partir de jan/2024. Olha a 2ª, 3ª e 4ª parcela do cliente.
+                <b>Individual</b>: cada contrato vendido a partir de jan/2024. Olha a {restrito ? "2ª e 3ª" : "2ª, 3ª e 4ª"} parcela do cliente.
                 <b> Em aberto</b>: mensalidade × parcelas que não entraram. <b>Comissão travada</b>: 2ª/3ª do vendedor de 50% que não sai enquanto a parcela não entrar.
               </li>
             )}
             {tem("pim_ne") && (
               <li>
-                <b>PIM Fortaleza</b> (planilha COBRANÇAS PIM, separada do SP): cada empresa, pela coluna Ano/Mês. Olha a 2ª, 3ª e 4ª parcela do cliente (Segunda, Terceira e Quarta = PG), como no Individual.
+                <b>PIM Fortaleza</b> (planilha COBRANÇAS PIM, separada do SP): cada empresa, pela coluna Ano/Mês. Olha a {restrito ? "2ª e 3ª parcela do cliente (Segunda e Terceira = PG)" : "2ª, 3ª e 4ª parcela do cliente (Segunda, Terceira e Quarta = PG)"}, como no Individual.
                 <b> Em aberto</b>: mensalidade × parcelas que não entraram. Empresas canceladas ficam de fora.
               </li>
             )}
             {tem("pim") && (
               <li>
-                <b>PIM SP</b>: cada empresa. Regra: 1ª, 2ª e 3ª 100%, 4ª 50%. Inadimplente quando parou antes da 4ª e não entrou nada em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}.
+                <b>PIM SP</b>: cada empresa. Regra: 1ª, 2ª e 3ª 100%{restrito ? "" : ", 4ª 50%"}. Inadimplente quando parou antes da {restrito ? "3ª" : "4ª"} e não entrou nada em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}.
                 <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou. Empresas sem a 1ª (sem adesão) ficam de fora.
               </li>
             )}
             {tem("pericia") && (
               <li>
-                <b>Individual SP</b>: cada cliente. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%; da 4ª em diante é vitalício e não entra.
+                <b>Individual SP</b>: cada cliente. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%; da 4ª em diante é vitalício e não entra.{restrito ? " Aqui conta só até a 3ª parcela." : ""}
                 <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou.
+              </li>
+            )}
+            {restrito && (
+              <li>
+                <b>Comissão perdida</b>: 50% do valor em aberto de cada cliente — o vendedor recebe 50% até a 3ª parcela; a 4ª não entra nesta tela.
               </li>
             )}
             {vit && (
