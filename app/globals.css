@@ -304,6 +304,7 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-2); }
 .multi-painel label { display: flex !important; align-items: center; gap: 8px; padding: 6px 8px; margin: 0 !important; border-radius: 6px; cursor: pointer; font-size: 13.5px !important; color: var(--text) !important; font-weight: 400 !important; white-space: nowrap; }
 .multi-painel label:hover { background: var(--brand-soft); }
 .multi-painel input[type="checkbox"] { width: 15px !important; height: 15px !important; margin: 0; accent-color: var(--brand-2); }
+.multi-busca { width: 100% !important; box-sizing: border-box; margin: 0 0 6px !important; padding: 7px 9px !important; font-size: 13.5px !important; border: 1px solid var(--line); border-radius: 8px; background: var(--sup-2, transparent); color: var(--text); }
 .multi-acoes { display: flex; gap: 6px; padding: 2px 4px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .multi-acoes button { background: none; border: 0; color: var(--brand-2); font-size: 12.5px; cursor: pointer; padding: 2px 4px; }
 .filtros-indice { grid-template-columns: repeat(4, minmax(0, 1fr)); }
