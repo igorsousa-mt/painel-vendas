@@ -21,7 +21,7 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
           <img src={ICONE} alt="Amel's Conceito" className="marca-icone" width={40} height={40} />
         </Link>
         <nav>
-          {podeVer(sessao, "pagamentos") && <Link href="/" className={ativo === "painel" ? "ativo" : ""}>Pagamentos</Link>}
+          {podeVer(sessao, "pagamentos") && <Link href="/" className={ativo === "painel" ? "ativo" : ""}>Adesões</Link>}
           {podeVer(sessao, "producao") && <Link href="/producao" className={ativo === "producao" ? "ativo" : ""}>Produção</Link>}
           {podeVer(sessao, "confirmacao") && <Link href="/confirmacao/indice" className={ativo === "confirmacao" ? "ativo" : ""}>Confirmação</Link>}
           {podeVer(sessao, "inadimplencia") && <Link href="/inadimplencia" className={ativo === "inadimplencia" ? "ativo" : ""}>Inadimplência</Link>}
