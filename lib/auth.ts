@@ -202,6 +202,12 @@ export async function getSessao(): Promise<Sessao | null> {
     const login = String(payload.login);
     const u = (await acharUsuario(login)) || (await acharUsuario(login, true)); // usuário recém-criado
     if (!u || !u.ativo) return null;
+    // vendedor com a senha resetada (volta à padrão) depois deste login: a sessão antiga cai.
+    // relê a planilha antes, porque este servidor pode só estar com a lista velha logo depois da troca.
+    if (u.perfil === "vendedor" && !u.linha && u.trocarSenha && payload.senhaOk) {
+      const v = await acharVendedor(login, true);
+      if (!v || v.trocarSenha) return null;
+    }
     const trocarSenha = u.trocarSenha && !payload.senhaOk;
     return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend };
   } catch {
@@ -219,7 +225,7 @@ export async function exigirSessao(): Promise<Sessao> {
 // telas de cada perfil (master vê todas; gerente e supervisor, todas menos Controle de Relatórios e Acessos)
 export type Tela = "pagamentos" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "auditoria" | "conferencia" | "acessos";
 const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "auditoria", "conferencia"];
-const TELAS_VENDEDOR: Tela[] = ["pagamentos", "producao", "confirmacao", "inadimplencia"];
+const TELAS_VENDEDOR: Tela[] = ["pagamentos", "producao", "confirmacao", "inadimplencia", "auditoria"];
 export function podeVer(s: Sessao, t: Tela) {
   if (s.perfil === "master") return true;
   if (s.perfil === "cobranca") return TELAS_COBRANCA.includes(t);
