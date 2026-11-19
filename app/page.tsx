@@ -86,7 +86,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
   const baseVend = aplicar(meus, f, ["vendedor", "status", "q", "pagina"]);
   const todosVend = [...new Set(baseVend.map((l) => l.vendedor).filter(Boolean))].sort();
   // lista muito grande deixa a página pesada: só mostra quando há poucos (ou um supervisor escolhido)
-  const vendedores = todosVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : todosVend;
+  const vendedores = todosVend; // a busca do filtro dá conta de listas grandes
 
   // fontes que existem para este usuário
   const porFonte = new Map<FonteKey, number>();
