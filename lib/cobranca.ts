@@ -277,19 +277,20 @@ export type ItemInad = {
 const ord = (n: number) => n + "ª";
 
 /** Individual NE: 2ª, 3ª e 4ª parcela do cliente pela Pgtos 150%. */
-export function inadNe(cs: Contrato150[], ref = mesReferencia()): ItemInad[] {
+/** ate: última parcela olhada (supervisor e vendedor: 3, o vendedor recebe até a 3ª). */
+export function inadNe(cs: Contrato150[], ref = mesReferencia(), ate = 4): ItemInad[] {
   const out: ItemInad[] = [];
   for (const c of cs) {
     if (!c.dataVenda) continue;
     const mv = c.dataVenda.slice(0, 7);
     if (mv > ref) continue;
-    const m = c.e4 ? 4 : c.e3 ? 3 : c.e2 ? 2 : 1;
-    const esperado = Math.min(4, difMes(mv, ref) + 1);
+    const m = Math.min(ate, c.e4 ? 4 : c.e3 ? 3 : c.e2 ? 2 : 1);
+    const esperado = Math.min(ate, difMes(mv, ref) + 1);
     const ultimoMes = mesDoPeriodo(m === 4 ? c.per4 : m === 3 ? c.per3 : m === 2 ? c.per2 : "") || somaMes(mv, m - 1);
     const faltam: number[] = [];
     for (let n = m + 1; n <= esperado; n++) faltam.push(n);
     // como no PIM: atrasado e sem nenhuma parcela no mês de referência nem no anterior = inadimplente
-    const situacao: Situacao = m >= 4 ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
+    const situacao: Situacao = m >= ate ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
     const travada = (faltam.includes(2) ? c.v2 : 0) + (faltam.includes(3) ? c.v3 : 0);
     out.push({
       id: "ne|" + c.contrato + "|" + c.codVendedor,
@@ -317,17 +318,17 @@ export function inadNe(cs: Contrato150[], ref = mesReferencia()): ItemInad[] {
 }
 
 /** PIM (fora de SP): mesma regra do Individual — 2ª, 3ª e 4ª parcela do cliente. */
-export function inadPimNe(cs: ContratoPim[], ref = mesReferencia()): ItemInad[] {
+export function inadPimNe(cs: ContratoPim[], ref = mesReferencia(), ate = 4): ItemInad[] {
   const out: ItemInad[] = [];
   for (const c of cs) {
     if (c.cancelado || !c.entrada || c.entrada > ref) continue;
     const mv = c.entrada;
-    const m = c.e4 ? 4 : c.e3 ? 3 : c.e2 ? 2 : 1;
-    const esperado = Math.min(4, difMes(mv, ref) + 1);
+    const m = Math.min(ate, c.e4 ? 4 : c.e3 ? 3 : c.e2 ? 2 : 1);
+    const esperado = Math.min(ate, difMes(mv, ref) + 1);
     const ultimoMes = (m === 4 ? c.m4 : m === 3 ? c.m3 : m === 2 ? c.m2 : "") || somaMes(mv, m - 1);
     const faltam: number[] = [];
     for (let n = m + 1; n <= esperado; n++) faltam.push(n);
-    const situacao: Situacao = m >= 4 ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
+    const situacao: Situacao = m >= ate ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
     out.push({
       id: "pimne|" + c.proposta + "|" + c.empresa + "|" + c.codVendedor,
       base: "pim_ne",
@@ -376,17 +377,17 @@ const media = (g: Grupo, ns: number[]) => {
 };
 
 /** PIM SP: cada CD EMPRESA. Regra 1ª, 2ª e 3ª 100%, 4ª 50%; da 5ª em diante é vitalício. */
-export function inadPim(pimInfo: Lancamento[], ref = mesReferencia()): ItemInad[] {
+export function inadPim(pimInfo: Lancamento[], ref = mesReferencia(), ate = 4): ItemInad[] {
   const out: ItemInad[] = [];
   const regra: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 0.5 };
   for (const [cod, g] of agrupar(pimInfo, (l) => String(l.contrato || "").trim().toUpperCase().slice(0, 5))) {
     const p1 = g.parcelas.get(1);
     if (!p1?.mes || p1.mes > ref) continue; // sem a 1ª (sem adesão) fica de fora
-    const ns = [...g.parcelas.keys()].filter((n) => n <= 4);
+    const ns = [...g.parcelas.keys()].filter((n) => n <= ate);
     const m = Math.max(...ns);
-    const ultimoMes = [...g.parcelas.entries()].reduce((a, [, p]) => (p.mes > a ? p.mes : a), "");
-    const esperado = Math.min(4, difMes(p1.mes, ref) + 1);
-    const situacao: Situacao = m >= 4 ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
+    const ultimoMes = [...g.parcelas.entries()].filter(([n]) => n <= ate).reduce((a, [, p]) => (p.mes > a ? p.mes : a), "");
+    const esperado = Math.min(ate, difMes(p1.mes, ref) + 1);
+    const situacao: Situacao = m >= ate ? "completo" : m >= esperado ? "em_dia" : ultimoMes <= somaMes(ref, -2) ? "inadimplente" : "atencao";
     const faltam: number[] = [];
     for (let n = m + 1; n <= esperado; n++) faltam.push(n);
     const vp = media(g, ns);
@@ -416,7 +417,7 @@ export function inadPim(pimInfo: Lancamento[], ref = mesReferencia()): ItemInad[
 }
 
 /** Individual SP (aba PERICIA): cada CD USUARIO. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%. */
-export function inadPericia(perInfo: Lancamento[], ref = mesReferencia()): ItemInad[] {
+export function inadPericia(perInfo: Lancamento[], ref = mesReferencia(), ate = 99): ItemInad[] {
   const out: ItemInad[] = [];
   for (const [cod, g] of agrupar(perInfo, (l) => String(l.contrato || "").trim().toUpperCase())) {
     const p1 = g.parcelas.get(1);
@@ -424,12 +425,12 @@ export function inadPericia(perInfo: Lancamento[], ref = mesReferencia()): ItemI
     if (![...g.parcelas.values()].some((p) => p.base || p.comissao)) continue; // tudo zerado
     const antiga = p1.mes <= "2026-03";
     const regra: Record<number, number> = antiga ? { 1: 1, 2: 1, 6: 0.5, 13: 0.5 } : { 1: 1, 2: 1, 3: 1 };
-    const daRegra = Object.keys(regra).map(Number);
+    const daRegra = Object.keys(regra).map(Number).filter((n) => n <= ate);
     const faltam = daRegra.filter((n) => n > 1 && !g.parcelas.has(n) && somaMes(p1.mes, n - 1) <= somaMes(ref, -1));
     const noMes = daRegra.filter((n) => n > 1 && !g.parcelas.has(n) && somaMes(p1.mes, n - 1) === ref);
     const todas = daRegra.every((n) => g.parcelas.has(n));
     const situacao: Situacao = faltam.length ? "inadimplente" : noMes.length ? "atencao" : todas ? "completo" : "em_dia";
-    const ns = [...g.parcelas.keys()];
+    const ns = [...g.parcelas.keys()].filter((n) => n <= ate);
     const m = Math.max(...ns);
     const vp = media(g, ns);
     const r = g.recente;
@@ -444,7 +445,7 @@ export function inadPericia(perInfo: Lancamento[], ref = mesReferencia()): ItemI
       supervisor: r.supervisor,
       entrada: p1.mes,
       ultima: m,
-      ultimoMes: [...g.parcelas.values()].reduce((a, p) => (p.mes > a ? p.mes : a), ""),
+      ultimoMes: [...g.parcelas.entries()].filter(([n]) => n <= ate).reduce((a, [, p]) => (p.mes > a ? p.mes : a), ""),
       faltando: situacao === "inadimplente" || situacao === "atencao" ? falta.map(ord).join(", ") : "",
       situacao,
       avaliado: p1.mes <= somaMes(ref, -2),
