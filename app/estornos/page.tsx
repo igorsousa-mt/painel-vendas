@@ -415,7 +415,6 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                     <th>Origem</th>
                     <th>Praça</th>
                     <th className="r">Valor estornado</th>
-                    <th>Detalhe</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -437,7 +436,6 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                       <td data-r="Origem"><span className="tag">{FONTES[l.fonte].curto}</span></td>
                       <td data-r="Praça">{rotuloPraca(chavePraca(l.filial)) || "—"}</td>
                       <td className="r num" data-r="Valor estornado" style={{ color: "var(--roxo)", fontWeight: 600 }}>{brl(valorEst(l))}</td>
-                      <td className="muted small" data-r="Detalhe">{l.statusTexto || "—"}</td>
                     </tr>
                   ))}
                 </tbody>
