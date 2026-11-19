@@ -86,7 +86,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
   const supervisoresLista = [...new Set(todas.map((c) => c.supervisor).filter(Boolean))].sort();
   const mostrarSup = master || supervisoresLista.length > 1;
   const todosVend = [...new Set(filtrar(todas, ["vendedor", "q"]).map((c) => c.vendedor).filter(Boolean))].sort();
-  const vendedores = todosVend.length > 300 && !f.supervisor.length && !f.vendedor.length ? [] : todosVend;
+  const vendedores = todosVend; // a busca do filtro dá conta de listas grandes
 
   const semStatus = filtrar(todas);
   const por = Object.fromEntries(ORDEM.map((k) => [k, { qtd: 0, valor: 0 }])) as Record<StatusConf, { qtd: number; valor: number }>;
