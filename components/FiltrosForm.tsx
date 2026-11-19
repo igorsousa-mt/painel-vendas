@@ -12,8 +12,9 @@ export default function FiltrosForm(props: {
   vendedores: Opcao[];
   status: Opcao[];
   periodoPadrao?: string; // o que vale quando nenhum período está marcado
-  valores: { periodo: string | string[]; supervisor: string[]; vendedor: string[]; status: string[]; q: string; origem?: string[] };
+  valores: { periodo: string | string[]; supervisor: string[]; vendedor: string[]; status: string[]; q: string; origem?: string[]; praca?: string[] };
   origens?: Opcao[]; // filtro de origem (ex. tela de Inadimplência)
+  pracas?: Opcao[]; // filtro de praça (ex. tela de Adesões)
   rota?: string; // página que recebe os filtros (padrão: Pagamentos)
   rotuloStatus?: string;
   manter?: string[]; // parâmetros da URL que não estão no formulário e devem continuar (ex. "base")
@@ -42,10 +43,14 @@ export default function FiltrosForm(props: {
   }
 
   const v = props.valores;
+  const extra = !!props.origens || !!props.pracas;
+  // a busca ocupa o que sobrar da linha
+  const outros = 3 + (props.origens ? 1 : 0) + (props.pracas ? 1 : 0) + (props.supervisores ? 1 : 0);
+  const sobra = (extra ? 6 : 5) - outros;
   return (
     <form
       ref={form}
-      className={props.origens ? "filtros filtros-prod" : "filtros"}
+      className={extra ? "filtros filtros-prod" : "filtros"}
       onSubmit={(e) => {
         e.preventDefault();
         enviar();
@@ -56,6 +61,12 @@ export default function FiltrosForm(props: {
         <label>Período</label>
         <MultiSelect name="periodo" opcoes={props.periodos} marcados={([] as string[]).concat(v.periodo)} todos="Todos os períodos" nenhum={props.periodoPadrao} />
       </div>
+      {props.pracas && (
+        <div>
+          <label>Praça</label>
+          <MultiSelect name="praca" opcoes={props.pracas} marcados={v.praca || []} todos="Todas" />
+        </div>
+      )}
       {props.origens && (
         <div>
           <label>Origem</label>
@@ -76,7 +87,7 @@ export default function FiltrosForm(props: {
         <label>{props.rotuloStatus || "Status"}</label>
         <MultiSelect name="status" opcoes={props.status} marcados={v.status} />
       </div>
-      <div style={props.supervisores ? undefined : { gridColumn: "span 2" }}>
+      <div style={sobra > 1 ? { gridColumn: `span ${sobra}` } : undefined}>
         <label>Buscar</label>
         <input name="q" defaultValue={v.q} placeholder="Cliente, contrato, vendedor, empresa…" inputMode="search" />
       </div>
