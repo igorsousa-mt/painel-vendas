@@ -12,7 +12,7 @@ async function sair() {
   redirect("/login");
 }
 
-export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "auditoria" | "conferencia" | "usuarios" }) {
+export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "auditoria" | "estornos" | "conferencia" | "usuarios" }) {
   return (
     <header className="topo">
       <div className="topo-in">
@@ -27,6 +27,7 @@ export default function Topo({ sessao, ativo }: { sessao: Sessao; ativo: "painel
           {podeVer(sessao, "inadimplencia") && <Link href="/inadimplencia" className={ativo === "inadimplencia" ? "ativo" : ""}>Inadimplência</Link>}
           {podeVer(sessao, "andamento") && <Link href="/andamento" className={ativo === "andamento" ? "ativo" : ""}>Em andamento</Link>}
           {podeVer(sessao, "auditoria") && <Link href="/auditoria" className={ativo === "auditoria" ? "ativo" : ""}>Auditoria</Link>}
+          {podeVer(sessao, "estornos") && <Link href="/estornos" className={ativo === "estornos" ? "ativo" : ""}>Estornos</Link>}
           {podeVer(sessao, "conferencia") && <Link href="/conferencia" className={ativo === "conferencia" ? "ativo" : ""}>Controle de Relatórios</Link>}
           {podeVer(sessao, "acessos") && <Link href="/admin/usuarios" className={ativo === "usuarios" ? "ativo" : ""}>Acessos</Link>}
         </nav>
