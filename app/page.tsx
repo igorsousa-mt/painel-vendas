@@ -74,12 +74,14 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
   // opções dos filtros (calculadas sem o próprio filtro, para não "sumir" opção)
   const meses = mesesDisponiveis(meus);
   if (!meses.includes(mesAtual)) meses.unshift(mesAtual);
+  // "Este mês" e os atalhos ("Últimos…", "Todo o histórico") no topo, para ninguém deixar de ver
   const periodos = [
-    ...meses.slice(0, 18).map((m) => ({ valor: m, rotulo: m === mesAtual ? `Este mês (${mesBR(m)})` : mesBR(m) })),
+    { valor: mesAtual, rotulo: `Este mês (${mesBR(mesAtual)})` },
     { valor: "3m", rotulo: "Últimos 3 meses" },
     { valor: "6m", rotulo: "Últimos 6 meses" },
     { valor: "12m", rotulo: "Últimos 12 meses" },
     { valor: "todos", rotulo: "Todo o histórico" },
+    ...meses.filter((m) => m !== mesAtual).slice(0, 17).map((m) => ({ valor: m, rotulo: mesBR(m) })),
   ];
   const pracasLista = [...new Set(aplicar(meus, f, ["praca", "status", "q", "pagina"]).map((l) => chavePraca(l.filial)).filter(Boolean))].sort(ordemPraca);
   const baseSup = aplicar(meus, f, ["supervisor", "vendedor", "status", "q", "pagina"]);
