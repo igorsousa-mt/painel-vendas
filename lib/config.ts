@@ -20,6 +20,11 @@ export const config = {
   abaAdtPim: process.env.ABA_ADT_PIM || "ADIANT. PIM",
   abaAdtInd: process.env.ABA_ADT_IND || "ADIANT. IND",
 
+  // Planilhas "CONFIRMAÇÃO 2ª" e "CONFIRMAÇÃO 3º" (aba Período): histórico do índice de confirmação
+  confirma2SheetId: process.env.CONFIRMA2_SHEET_ID || "1C_HpcWhEP3xwSrnICrm9sQgBGqQM32095DCottkHe2w",
+  confirma3SheetId: process.env.CONFIRMA3_SHEET_ID || "1bOleRC3YVZwhP_OmkewaazctkVjbpHe24012708Ig-Y",
+  abaConfPeriodo: process.env.ABA_CONF_PERIODO || "Período",
+
   // Planilha "BASES IND, PIM E CONFIRMAÇÃO" (mesma base do Power BI de produção)
   producaoSheetId: process.env.PRODUCAO_SHEET_ID || "1hqr9GdFKfnlgxa6aE8k09nKBsBPJtDi3LHf_uQP0ryQ",
 
