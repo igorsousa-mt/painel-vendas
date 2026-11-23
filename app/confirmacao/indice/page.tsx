@@ -38,8 +38,14 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   const sessao = await exigirTela("confirmacao");
   const sp = await searchParams;
   await garantirApelidos();
-  const [rel, prod, dados, hist] = await Promise.all([getRelatorios(), getProducao(), getDados(), getConfHistorico()]);
   const todosSup = sessao.perfil === "master" || sessao.perfil === "cobranca";
+  // histórico das planilhas: só no master e na cobrança (supervisores e gerentes continuam só com o robô)
+  const [rel, prod, dados, hist] = await Promise.all([
+    getRelatorios(),
+    getProducao(),
+    getDados(),
+    todosSup ? getConfHistorico() : Promise.resolve({ linhas: [], em: 0, erro: undefined as string | undefined }),
+  ]);
 
   // supervisor de cada vendedor: TABELA VENDEDORES (produção); se não tiver, a última venda na Pagamentos
   const supPag = new Map<string, string>();
@@ -47,7 +53,8 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   const supDe = (cod: string) => apelidar(prod.vend.get(cod)?.sup || supPag.get(cod) || "") || "SEM SUPERVISOR";
   // histórico das planilhas CONFIRMAÇÃO 2ª e 3º: só nas competências/parcelas que o robô não trouxe (sem contar duas vezes)
   const doRobo = new Set(rel.confirmacao.filter((c) => c.canal === "IND").map((c) => c.parcela + "|" + c.competencia));
-  const histUsado = hist.linhas.filter((h) => !doRobo.has(h.parcela + "|" + h.competencia));
+  // só master e cobrança (Marina) veem o histórico; supervisores e gerentes seguem só com os meses do robô
+  const histUsado = todosSup ? hist.linhas.filter((h) => !doRobo.has(h.parcela + "|" + h.competencia)) : [];
   const compsHist = new Set(histUsado.map((h) => h.competencia));
   const supHist = (cod: string, salao: string) => {
     const s = supDe(cod);
@@ -302,7 +309,7 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                   <> Meses antigos vêm do histórico das planilhas CONFIRMAÇÃO 2ª e 3º (só individual, sem 4ª parcela, praças AMELS, Conceito, Juazeiro e SP).</>
                 )}
               </p>
-              {hist.erro && <p className="small" style={{ margin: "6px 2px 0", color: "var(--vermelho)" }}>{hist.erro}</p>}
+              {todosSup && hist.erro && <p className="small" style={{ margin: "6px 2px 0", color: "var(--vermelho)" }}>{hist.erro}</p>}
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginTop: 14 }}>
