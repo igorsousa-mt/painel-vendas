@@ -133,7 +133,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
         <div className="secao-titulo" style={{ marginTop: 0 }}>
           <h2>Pagamentos de confirmação</h2>
           <span className="muted small">
-            Comissão da 2ª, 3ª e 4ª parcela (Individual, PIM SP e Individual SP), paga depois que a parcela do cliente entra. No dia programado, a partir das 14h, já conta como paga.
+            Comissão da 2ª, 3ª e 4ª parcela (Individual, PIM SP e Individual SP), paga depois que a parcela do cliente entra.
           </span>
         </div>
 
