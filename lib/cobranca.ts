@@ -187,7 +187,9 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
     for (const l of lista) {
       const n = parseInt(l.parcela, 10);
       if (!Number.isFinite(n) || n < 1 || fora.has(l.status)) continue;
-      const chave = origem === "pim_sp" ? String(l.contrato || "").trim().toUpperCase().slice(0, 5) : String(l.contrato || "").trim().toUpperCase();
+      // PIM: por empresa (5 primeiros); Individual SP: por família (titular + dependentes, 11 primeiros),
+      // que é como o pagamento é lançado na coluna X
+      const chave = String(l.contrato || "").trim().toUpperCase().slice(0, origem === "pim_sp" ? 5 : 11);
       if (!chave) continue;
       const pagou = (l.status === "pago" && (!l.dataPgto || jaPago(l.dataPgto))) || (l.status === "programado" && jaPago(l.dataPgto));
       const pm = parcelasDe.get(origem + chave) || parcelasDe.set(origem + chave, new Map()).get(origem + chave)!;
@@ -233,7 +235,8 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
 
   const out: Confirmacao[] = [];
   for (const [k, g] of grupos) {
-    const l0 = g.ls[0];
+    // nome da linha onde a X foi lançada (no Individual SP, normalmente o titular)
+    const l0 = g.ls.find((l) => (l.vlPagoPlan || 0) > 0) || g.ls[0];
     const dt = g.ls.reduce((m, l) => (l.dataPgto > m ? l.dataPgto : m), "");
     const marcadoPago = g.ls.some((l) => l.status === "pago");
     const status: StatusConf = dt ? (jaPago(dt) ? "pago" : "programado") : marcadoPago ? "pago" : "a_programar";
