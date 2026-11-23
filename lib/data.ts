@@ -61,6 +61,7 @@ export type Lancamento = {
   valorBase: number; // valor do contrato / VL BASE
   valor: number; // comissão do vendedor
   valorPago: number;
+  vlPagoPlan?: number; // NDI SP: coluna X (VL PAGO) como está na planilha — às vezes é o total de várias linhas, lançado numa só
   dataVenda: string; // yyyy-mm-dd (NE: data venda/solicitação; SP: vencimento)
   mes: string; // yyyy-mm, usado no filtro de período
   dataPgto: string; // yyyy-mm-dd (quando pagamos o vendedor)
@@ -242,6 +243,7 @@ export function montarNdi(rows: string[][], fonte: FonteKey): Lancamento[] {
       valor,
       // VL PAGO na planilha às vezes é o total do lote (só na 1ª linha), então usamos a comissão da linha
       valorPago: st === "pago" ? valor || pago : 0,
+      vlPagoPlan: pago,
       dataVenda: venc,
       mes: venc.slice(0, 7),
       dataPgto: parseData(g("DATA DE PGTO") || g("DT PG 8ª")),
