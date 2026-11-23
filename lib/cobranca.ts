@@ -256,7 +256,8 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
       dataPgto: dt,
       status,
       mes: dt ? dt.slice(0, 7) : mesCliente,
-      pct: l0.percentual,
+      // % que o vendedor recebe: o da coluna V (STATUS DE PGTO, ex.: "PAGO 50%"); sem % lá, a regra padrão de 50%
+      pct: (g.ls.map((l) => (l.statusTexto || "").match(/(\d+(?:[.,]\d+)?)\s*%/)?.[1]).find(Boolean) || "50") + "%",
       parcelas: [dot(1), dot(2), dot(3)],
     });
   }
