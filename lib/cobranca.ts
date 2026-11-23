@@ -199,6 +199,36 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
   };
   somar("pim_sp", pimInfo);
   somar("ind_sp", periciaInfo);
+
+  // Valor que o vendedor recebe = coluna X (VL PAGO) da NDI SP, como lançamos — não a coluna O (VL COMISSAO).
+  // A X vem lançada numa linha só e cobre o pagamento inteiro: no PIM, por empresa + parcela + data;
+  // no Individual SP, por família (titular e dependentes) + parcela + data. Aqui ela é repartida entre
+  // as linhas cobertas, na proporção da base de cada uma. Sem X lançada ainda: estimativa de 50%
+  // (PIM: 50% do VL BASE; Individual SP: 50% do VL COMISSAO), que é a regra de quase todos.
+  const valorVend = new Map<Lancamento, number>();
+  const repartir = (origem: OrigemConf, lista: Lancamento[]) => {
+    const peso = (l: Lancamento) => Math.max(0, origem === "pim_sp" ? l.valorBase || 0 : l.valor || 0);
+    const blocos = new Map<string, Lancamento[]>();
+    for (const l of lista) {
+      const n = parseInt(l.parcela, 10);
+      if (!(n >= 2 && n <= 4) || fora.has(l.status)) continue;
+      if (!l.dataPgto) {
+        valorVend.set(l, peso(l) * 0.5);
+        continue;
+      }
+      const c = String(l.contrato || "").trim().toUpperCase();
+      const k = [l.codVendedor, l.dataPgto, origem === "pim_sp" ? c.slice(0, 5) : c.slice(0, 11), n].join("|");
+      (blocos.get(k) || blocos.set(k, []).get(k)!).push(l);
+    }
+    for (const ls of blocos.values()) {
+      const x = ls.reduce((s, l) => s + (l.vlPagoPlan || 0), 0);
+      const pt = ls.reduce((s, l) => s + peso(l), 0);
+      for (const l of ls) valorVend.set(l, x > 0 ? (pt ? (x * peso(l)) / pt : x / ls.length) : peso(l) * 0.5);
+    }
+  };
+  repartir("pim_sp", pimInfo);
+  repartir("ind_sp", periciaInfo);
+
   const out: Confirmacao[] = [];
   for (const [k, g] of grupos) {
     const l0 = g.ls[0];
@@ -219,7 +249,7 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
       supervisor: l0.supervisor,
       filial: l0.filial,
       parcela: g.n as 2 | 3 | 4,
-      valor: g.ls.reduce((s, l) => s + (l.valor || 0), 0),
+      valor: g.ls.reduce((s, l) => s + (valorVend.get(l) ?? (l.valor || 0) * 0.5), 0),
       dataVenda: venc,
       periodo: "",
       mesCliente,
