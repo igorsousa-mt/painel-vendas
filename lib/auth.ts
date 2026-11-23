@@ -20,6 +20,8 @@ export type Usuario = {
   linha?: number; // linha na aba Usuarios
   codigos?: string[]; // vendedor: seus códigos de vendedor
   nomesVend?: string[]; // vendedor: seus nomes como aparecem nas planilhas (normalizados)
+  telas?: Tela[]; // acesso restrito (aba "Acesso restrito"): só estas telas
+  semEstorno?: boolean; // acesso restrito: sem os estornos
 };
 export type Sessao = Omit<Usuario, "senhaHash" | "linha">;
 
@@ -209,7 +211,8 @@ export async function getSessao(): Promise<Sessao | null> {
       if (!v || v.trocarSenha) return null;
     }
     const trocarSenha = u.trocarSenha && !payload.senhaOk;
-    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend };
+    const r = (await restricoes()).get(u.login);
+    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend, ...(r ? { telas: r.telas, semEstorno: r.semEstorno } : {}) };
   } catch {
     return null;
   }
@@ -226,7 +229,39 @@ export async function exigirSessao(): Promise<Sessao> {
 export type Tela = "pagamentos" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "auditoria" | "estornos" | "conferencia" | "acessos";
 const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "auditoria", "conferencia"];
 const TELAS_VENDEDOR: Tela[] = ["pagamentos", "producao", "confirmacao", "inadimplencia", "auditoria"];
+// ---------- acesso restrito (aba "Acesso restrito" do Acessos Painel) ----------
+// A = login ou CPF, B = nome, C = telas liberadas (ex.: "Adesões, Produção"), D = sem estornos (SIM/NAO).
+// Para quem tem informações diferentes do resto (corretoras parceiras etc.).
+const ABA_RESTRITO = "Acesso restrito";
+const TELA_POR_NOME: Record<string, Tela> = {
+  ADESOES: "pagamentos", PAGAMENTOS: "pagamentos", PRODUCAO: "producao", CONFIRMACAO: "confirmacao",
+  INADIMPLENCIA: "inadimplencia", ANDAMENTO: "andamento", "EM ANDAMENTO": "andamento", AUDITORIA: "auditoria", ESTORNOS: "estornos",
+};
+type Restricao = { telas: Tela[]; semEstorno: boolean };
+let cacheRestr: { mapa: Map<string, Restricao>; em: number } | null = null;
+async function restricoes(): Promise<Map<string, Restricao>> {
+  if (isDemo || !config.acessosSheetId) return new Map();
+  if (cacheRestr && Date.now() - cacheRestr.em < 5 * 60_000) return cacheRestr.mapa;
+  try {
+    const [rows] = await batchGet(config.acessosSheetId, [`'${ABA_RESTRITO}'!A2:D`]);
+    const mapa = new Map<string, Restricao>();
+    for (const r of rows) {
+      const bruto = String(r[0] || "").trim();
+      if (!bruto) continue;
+      const chave = /^[\d.\-\s]+$/.test(bruto) && soCpf(bruto) ? soCpf(bruto) : bruto.toLowerCase();
+      const telas = String(r[2] || "").split(/[;,]/).map((x) => TELA_POR_NOME[norm(x)]).filter(Boolean);
+      mapa.set(chave, { telas: telas.length ? telas : ["pagamentos", "producao"], semEstorno: norm(r[3] || "SIM") !== "NAO" });
+    }
+    cacheRestr = { mapa, em: Date.now() };
+  } catch (e) {
+    console.error("Falha lendo aba Acesso restrito:", e);
+    if (!cacheRestr) return new Map();
+  }
+  return cacheRestr.mapa;
+}
+
 export function podeVer(s: Sessao, t: Tela) {
+  if (s.telas && !s.telas.includes(t)) return false;
   if (s.perfil === "master") return true;
   if (s.perfil === "cobranca") return TELAS_COBRANCA.includes(t);
   if (s.perfil === "vendedor") return TELAS_VENDEDOR.includes(t);
