@@ -4,6 +4,7 @@ import { exigirTela } from "@/lib/auth";
 import { getDados, garantirApelidos, apelidar } from "@/lib/data";
 import { getProducao } from "@/lib/producao";
 import { getRelatorios } from "@/lib/hapvidaRel";
+import { getConfHistorico } from "@/lib/confHist";
 import { daEquipe } from "@/lib/consulta";
 import { int, mesBR, titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
@@ -37,15 +38,26 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
   const sessao = await exigirTela("confirmacao");
   const sp = await searchParams;
   await garantirApelidos();
-  const [rel, prod, dados] = await Promise.all([getRelatorios(), getProducao(), getDados()]);
+  const [rel, prod, dados, hist] = await Promise.all([getRelatorios(), getProducao(), getDados(), getConfHistorico()]);
   const todosSup = sessao.perfil === "master" || sessao.perfil === "cobranca";
 
   // supervisor de cada vendedor: TABELA VENDEDORES (produção); se não tiver, a última venda na Pagamentos
   const supPag = new Map<string, string>();
   for (const l of dados.lancamentos) if (l.codVendedor && !supPag.has(l.codVendedor)) supPag.set(l.codVendedor, l.supervisor);
   const supDe = (cod: string) => apelidar(prod.vend.get(cod)?.sup || supPag.get(cod) || "") || "SEM SUPERVISOR";
+  // histórico das planilhas CONFIRMAÇÃO 2ª e 3º: só nas competências/parcelas que o robô não trouxe (sem contar duas vezes)
+  const doRobo = new Set(rel.confirmacao.filter((c) => c.canal === "IND").map((c) => c.parcela + "|" + c.competencia));
+  const histUsado = hist.linhas.filter((h) => !doRobo.has(h.parcela + "|" + h.competencia));
+  const compsHist = new Set(histUsado.map((h) => h.competencia));
+  const supHist = (cod: string, salao: string) => {
+    const s = supDe(cod);
+    return s !== "SEM SUPERVISOR" ? s : apelidar(salao) || s;
+  };
   const linhas = daEquipe(
-    rel.confirmacao.map((c) => ({ ...c, supervisor: supDe(c.codVendedor) })),
+    [
+      ...rel.confirmacao.map((c) => ({ ...c, supervisor: supDe(c.codVendedor) })),
+      ...histUsado.map(({ salao, ...h }) => ({ ...h, supervisor: supHist(h.codVendedor, salao) })),
+    ],
     sessao,
   );
 
@@ -139,6 +151,14 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
     const f = faltam(s, meta);
     const bateu = meta > 0 && p * 100 >= meta;
     const cor = !meta ? "var(--navy)" : bateu ? "var(--verde)" : "var(--vermelho)";
+    if (!s.novos)
+      return (
+        <div className="card" style={{ padding: "18px 20px" }}>
+          <div style={{ fontWeight: 700, color: "var(--navy)", fontSize: 15 }}>{parcela} parcela</div>
+          <div className="muted small">{venda}</div>
+          <div className="muted" style={{ marginTop: 18 }}>Sem dados nesta competência.</div>
+        </div>
+      );
     return (
       <div className="card" style={{ padding: "18px 20px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
@@ -278,7 +298,11 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
                   ? `Competência ${mesBR(umaComp)}: a 2ª parcela é das vendas de ${mesBR(somaMes(umaComp, -2))}, a 3ª de ${mesBR(somaMes(umaComp, -3))} e a 4ª de ${mesBR(somaMes(umaComp, -4))}.`
                   : `Somando as competências ${[...comps].sort().map(mesBR).join(", ")}.`}{" "}
                 Os números mudam ao longo do mês, conforme os clientes pagam.
+                {comps.some((c) => compsHist.has(c)) && (
+                  <> Meses antigos vêm do histórico das planilhas CONFIRMAÇÃO 2ª e 3º (só individual, sem 4ª parcela, praças AMELS, Conceito, Juazeiro e SP).</>
+                )}
               </p>
+              {hist.erro && <p className="small" style={{ margin: "6px 2px 0", color: "var(--vermelho)" }}>{hist.erro}</p>}
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginTop: 14 }}>
