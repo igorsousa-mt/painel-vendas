@@ -156,7 +156,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
             pracas={pracasLista.map((p) => ({ valor: p, rotulo: rotuloPraca(p) }))}
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
-            status={(Object.keys(STATUS) as StatusKey[]).map((k) => ({ valor: k, rotulo: STATUS[k].label }))}
+            status={(Object.keys(STATUS) as StatusKey[]).filter((k) => !(sessao.semEstorno && k === "estorno")).map((k) => ({ valor: k, rotulo: STATUS[k].label }))}
             valores={{ periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
           />
         </div>
@@ -190,7 +190,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
         </div>
 
         <div className="status-grid">
-          {(Object.keys(STATUS) as StatusKey[]).map((k) => {
+          {(Object.keys(STATUS) as StatusKey[]).filter((k) => !(sessao.semEstorno && k === "estorno")).map((k) => {
             const st = STATUS[k];
             const ps = resumo.porStatus[k];
             const ativo = f.status.length === 1 && f.status[0] === k;
