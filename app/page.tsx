@@ -23,7 +23,7 @@ async function atualizar(formData: FormData) {
 }
 
 function href(f: Filtros, muda: Partial<Record<keyof Filtros, string | number | string[]>>) {
-  return montarLink("/", { fonte: f.fonte, periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, ...muda });
+  return montarLink("/", { origem: ([] as string[]).concat(f.fonte).filter(Boolean), periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q, ...muda });
 }
 
 function Selo({ s }: { s: StatusKey }) {
@@ -92,6 +92,8 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
   // lista muito grande deixa a página pesada: só mostra quando há poucos (ou um supervisor escolhido)
   const vendedores = todosVend; // a busca do filtro dá conta de listas grandes
 
+  // origens escolhidas (filtro de várias)
+  const fontesSel = ([] as string[]).concat(f.fonte).filter(Boolean) as FonteKey[];
   // fontes que existem para este usuário
   const porFonte = new Map<FonteKey, number>();
   for (const l of aplicar(meus, f, ["fonte", "status", "q", "pagina"])) porFonte.set(l.fonte, (porFonte.get(l.fonte) || 0) + 1);
@@ -120,7 +122,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
   const maxRank = Math.max(1, ...rank.map((r) => r.valor));
 
   const urlAtual = href(f, { pagina });
-  const qsExport = montarLink("", { fonte: f.fonte, periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }).replace(/^\?/, "");
+  const qsExport = montarLink("", { origem: fontesSel, periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }).replace(/^\?/, "");
 
   return (
     <>
@@ -138,26 +140,19 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
           <div className="aviso erro">Seu login ainda não está ligado a nenhum supervisor. Fale com o controle.</div>
         )}
 
-        <div className="fontes">
-          <Link href={href(f, { fonte: "" })} className={!f.fonte ? "ativo" : ""}>Todas as origens</Link>
-          {(Object.keys(FONTES) as FonteKey[])
-            .filter((k) => porFonte.has(k) || f.fonte === k)
-            .map((k) => (
-              <Link key={k} href={href(f, { fonte: k })} className={f.fonte === k ? "ativo" : ""} title={FONTES[k].label}>
-                {FONTES[k].curto} <span className="muted" style={{ color: f.fonte === k ? "#c9cbf0" : undefined }}>· {int(porFonte.get(k) || 0)}</span>
-              </Link>
-            ))}
-        </div>
-
         <div className="card card-pad">
           <FiltrosForm
             periodos={periodos}
             periodoPadrao={`Este mês (${mesBR(mesAtual)})`}
             pracas={pracasLista.map((p) => ({ valor: p, rotulo: rotuloPraca(p) }))}
+            manter={[]}
+            origens={(Object.keys(FONTES) as FonteKey[])
+              .filter((k) => porFonte.has(k) || fontesSel.includes(k))
+              .map((k) => ({ valor: k, rotulo: `${FONTES[k].curto} (${int(porFonte.get(k) || 0)})` }))}
             supervisores={mostrarSup ? supervisoresLista.map((s) => ({ valor: s, rotulo: titulo(s) })) : null}
             vendedores={vendedores.map((v) => ({ valor: v, rotulo: titulo(v) }))}
             status={(Object.keys(STATUS) as StatusKey[]).filter((k) => !(sessao.semEstorno && k === "estorno")).map((k) => ({ valor: k, rotulo: STATUS[k].label }))}
-            valores={{ periodo: f.periodo, praca: f.praca, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
+            valores={{ periodo: f.periodo, praca: f.praca, origem: fontesSel, supervisor: f.supervisor, vendedor: f.vendedor, status: f.status, q: f.q }}
           />
         </div>
 
