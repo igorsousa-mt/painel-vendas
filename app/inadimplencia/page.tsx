@@ -199,7 +199,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
       } else if (i.base === "pim") {
         const k = i.base === "pim" ? "pim|" + i.codigo.toUpperCase().slice(0, 5) : "per|" + i.codigo.toUpperCase().slice(0, 11);
         v = ns.length * i.valorParcela * (pctVend.get(k) ?? 0.5);
-      } else v = ns.length * i.valorParcela * 0.5;
+      } // PIM fora de SP: 100% só da 1ª (paga na adesão), sem perda
     }
     perdas.set(i.id, v);
     return v;
@@ -482,8 +482,8 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
               <li>
                 <b>Comissão perdida</b>: a comissão que o vendedor deixa de receber nas parcelas até a 3ª que já venceram e o cliente não pagou (inclusive a 1ª, se o cliente não pagou nem ela).
                 Individual: em Fortaleza (Matriz, VH Amels, Conceito e VH Conceito), Ribeirão Preto e Minas Gerais o vendedor recebe 50% nas 3 primeiras; nas outras praças, 100% só da 1ª.
-                Individual SP: 100% só da 1ª (adesão). PIM SP: 50% nas 3 primeiras (a 1ª é paga na adesão), exceto vendedores 100% (na NDI SP aparece "PAGO" em vez de "PAGO 50%"), que recebem só a 1ª.
-                PIM fora de SP: 50% da mensalidade na 2ª e 3ª (a 1ª é paga na adesão).
+                Individual SP: 100% só da 1ª (adesão). PIM SP: 50% nas 3 primeiras e na 8ª (a 1ª é paga na adesão), exceto vendedores 100% (na NDI SP aparece "PAGO" em vez de "PAGO 50%"), que recebem só a 1ª.
+                PIM fora de SP: 100% só da 1ª, que é paga na adesão, então não há comissão perdida.
               </li>
             )}
             {vit && (
