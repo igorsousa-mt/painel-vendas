@@ -86,6 +86,8 @@ const COD_ST = { LIQUIDADO: "L", "LIQUIDADO N/COB": "N", "ENVIADO COBRANCA": "E"
 const stCod = (s) => COD_ST[String(s || "").trim().toUpperCase()] || (s ? "X" : "");
 const estranhos = new Map();
 const PAGO = new Set(["L", "N"]);
+const POR_PRACA = Math.max(1, Number(process.env.VENC_POR_PRACA) || 1);
+const PRACAS_JUNTAS = Math.max(1, Number(process.env.VENC_PRACAS_JUNTAS) || 5);
 
 // ---------- uma praça ----------
 async function coletarPraca(codigo, senha, meses, sondar) {
@@ -112,11 +114,11 @@ async function coletarPraca(codigo, senha, meses, sondar) {
     conta.push(`${tipo} ${mes}: ${rows.length} (${Math.round((Date.now() - t0) / 1000)}s)`);
     if (sondar && rows[0]) console.log(`[amostra ${codigo} ${tipo} ${mes}] ` + Object.keys(rows[0]).join(" | "));
   };
-  // 3 relatórios por vez
+  // um relatório por vez na mesma sessão (pedidos simultâneos na mesma praça podem voltar vazios)
   const fila = [...tarefas];
   let falha = null;
   await Promise.all(
-    Array.from({ length: 3 }, async () => {
+    Array.from({ length: POR_PRACA }, async () => {
       while (fila.length && !falha) {
         const t = fila.shift();
         for (let k = 1; ; k++) {
@@ -220,7 +222,7 @@ console.log(`Vencimentos de ${meses[0]} a ${meses.at(-1)} (${meses.length} meses
 const resultado = { coletadoEm: new Date().toISOString(), inicio, fim: fimMes, pracas: [], linhas: [] };
 const fila = [...pracas];
 await Promise.all(
-  Array.from({ length: 3 }, async () => {
+  Array.from({ length: PRACAS_JUNTAS }, async () => {
     while (fila.length) {
       const p = fila.shift();
       const t0 = Date.now();
