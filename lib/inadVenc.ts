@@ -46,31 +46,42 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
   const porLogin = new Map<string, ContratoPim>();
   for (const c of f.pimNe) if (c.login) porLogin.set(c.login.toUpperCase(), c);
 
-  // Regra de comissão do vendedor em SP (planilha NDI SP, coluna STATUS DE PGTO da 2ª e 3ª parcela):
-  //   "PAGO 50%" = recebe 50% nas 3 primeiras; "EMPRESA" = recebe só a 1ª (100%), a 2ª e a 3ª ficam com a empresa.
-  //   Vale a do próprio cliente; se ele ainda não tem 2ª/3ª lançada, a mais recente do vendedor.
+  // Regra de comissão do vendedor em SP (planilha NDI SP, coluna STATUS DE PGTO):
+  //   1ª parcela "PAGO 50%" = recebe 50% nas 3 primeiras; 1ª "PAGO" (sem %) = recebe 100% da 1ª,
+  //   e na 2ª/3ª só se aparecer "PAGO x%" nelas. "EMPRESA" na 2ª/3ª não muda a regra (pode ser só porque o cliente atrasou).
+  //   Vale a do próprio cliente; se ele não estiver na planilha, a do cliente mais recente do mesmo vendedor.
   type Regra = { p1: number; p23: number };
-  const regraDe = (st: string): Regra | null => {
-    const t = st.trim().toUpperCase();
-    const m = t.match(/^PAGO\s*(\d+(?:[.,]\d+)?)\s*%/);
-    if (m) { const p = Number(m[1].replace(",", ".")) / 100; return { p1: p, p23: p }; }
-    if (t.startsWith("EMPRESA")) return { p1: 1, p23: 0 };
-    return null;
+  const pctDe = (st: string) => {
+    const m = st.trim().toUpperCase().match(/^PAGO\s*(\d+(?:[.,]\d+)?)\s*%/);
+    return m ? Number(m[1].replace(",", ".")) / 100 : null;
   };
   const nomeV = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
   const regras = (ls: Lancamento[], tam: number) => {
-    const cli = new Map<string, Regra>();
-    const ven = new Map<string, { r: Regra; quando: string }>();
+    const info = new Map<string, { p1: number | null; plano1: boolean; p23: number | null; vend: string; quando: string }>();
     for (const l of ls) {
       const n = parseInt(l.parcela, 10);
-      if (n !== 2 && n !== 3) continue;
-      const r = regraDe(l.statusTexto || "");
-      if (!r) continue;
+      if (n < 1 || n > 3) continue;
       const k = String(l.contrato || "").trim().toUpperCase().slice(0, tam);
-      if (k && !cli.has(k)) cli.set(k, r);
-      const v = nomeV(l.vendedor || "");
-      const quando = l.dataVenda || "";
-      if (v && (!ven.has(v) || quando > ven.get(v)!.quando)) ven.set(v, { r, quando });
+      if (!k) continue;
+      const x = info.get(k) || info.set(k, { p1: null, plano1: false, p23: null, vend: nomeV(l.vendedor || ""), quando: "" }).get(k)!;
+      const st = (l.statusTexto || "").trim().toUpperCase();
+      const p = pctDe(st);
+      if (n === 1) {
+        if (p !== null) x.p1 = p;
+        else if (st === "PAGO") x.plano1 = true;
+        if ((l.dataVenda || "") > x.quando) x.quando = l.dataVenda || "";
+      } else if (p !== null) x.p23 = p;
+    }
+    const cli = new Map<string, Regra>();
+    const ven = new Map<string, { r: Regra; quando: string }>();
+    for (const [k, x] of info) {
+      let r: Regra | null = null;
+      if (x.p1 !== null) r = { p1: x.p1, p23: x.p23 ?? x.p1 };
+      else if (x.plano1) r = { p1: 1, p23: x.p23 ?? 0 };
+      else if (x.p23 !== null) r = { p1: x.p23, p23: x.p23 };
+      if (!r) continue;
+      cli.set(k, r);
+      if (x.vend && (!ven.has(x.vend) || x.quando > ven.get(x.vend)!.quando)) ven.set(x.vend, { r, quando: x.quando });
     }
     return { cli, ven };
   };
