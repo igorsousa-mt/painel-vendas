@@ -383,3 +383,14 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-2); }
 /* botão de tema (topo) */
 .btn-tema { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 999px; height: 36px; min-width: 36px; padding: 0 8px; font-size: 15px; line-height: 1; cursor: pointer; display: inline-grid; place-items: center; }
 .btn-tema:hover { border-color: var(--brand-2); }
+
+/* Adesões: beneficiárias da empresa (PIM SP), titular e repiques */
+.benef { margin-top: 4px; font-size: 12px; }
+.benef > summary { cursor: pointer; color: var(--brand-2); font-weight: 600; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.benef > summary::-webkit-details-marker { display: none; }
+.benef > summary::before { content: "▸"; display: inline-block; transition: transform .15s; }
+.benef[open] > summary::before { transform: rotate(90deg); }
+.benef ul { list-style: none; margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); display: grid; gap: 6px; }
+.benef li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.benef .tag.rep { background: var(--rosa-bg, #fde4f1); color: var(--rosa, #a3236b); }
+.benef .tag.tit { background: var(--verde-bg); color: var(--verde); }
