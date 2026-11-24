@@ -478,7 +478,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
               <li>
                 <b>Comissão perdida</b>: a comissão que o vendedor deixa de receber nas parcelas até a 3ª que já venceram e o cliente não pagou (inclusive a 1ª, se o cliente não pagou nem ela).
                 Individual: pela Pgtos 150% — "50%" recebe 50% na 1ª, 2ª e 3ª (valores da planilha); "100%" recebe só a 1ª.
-                PIM SP e Individual SP: pela regra do vendedor na NDI SP (status da 2ª/3ª: "PAGO 50%" = 50% nas 3 primeiras; "EMPRESA" = só a 1ª, 100%), do próprio cliente ou, se ainda não houver, a mais recente do vendedor.
+                PIM SP e Individual SP: pela regra do vendedor na NDI SP, pelo status da 1ª parcela do cliente ("PAGO 50%" = 50% nas 3 primeiras; "PAGO" = 100% só da 1ª), ou, se o cliente não estiver na planilha, a do cliente mais recente do mesmo vendedor.
                 Sem regra na planilha: PIM SP 50% nas 3 primeiras; Individual SP só a 1ª. PIM fora de SP: 50% da mensalidade na 2ª e 3ª (a 1ª é paga na adesão).
               </li>
             )}
