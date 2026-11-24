@@ -129,6 +129,7 @@ async function coletarPraca(codigo, senha, meses, sondar) {
     Array.from({ length: POR_PRACA }, async () => {
       while (fila.length && !falha) {
         const t = fila.shift();
+        await espera(1_000);
         for (let k = 1; ; k++) {
           try {
             await uma(t);
@@ -143,17 +144,24 @@ async function coletarPraca(codigo, senha, meses, sondar) {
   );
   if (falha) throw falha;
   // mês que voltou vazio quando os outros meses têm linhas: pede de novo numa sessão nova (às vezes o portal devolve vazio)
-  const vazios = tarefas.filter((t) => !porTarefa.get(t.tipo + t.mes)?.length && tarefas.some((o) => o.tipo === t.tipo && porTarefa.get(o.tipo + o.mes)?.length));
-  if (vazios.length) {
+  //   (até 3 rodadas, cada uma numa sessão nova e com uma pausa entre os pedidos)
+  const vazio = (t) => !porTarefa.get(t.tipo + t.mes)?.length;
+  let recuperados = 0;
+  for (let rodada = 1; rodada <= 3; rodada++) {
+    const vazios = tarefas.filter((t) => vazio(t) && tarefas.some((o) => o.tipo === t.tipo && !vazio(o)));
+    if (!vazios.length) break;
+    await espera(5_000 * rodada);
     const s2 = await login(codigo, senha);
     const forms2 = { fInd: await formulario(s2, "AdmRelVencIndividual"), fEmp: await formulario(s2, "AdmRelVencEmpresa") };
     for (const t of vazios) {
       const antes = conta.length;
-      await uma(t, forms2);
-      if (porTarefa.get(t.tipo + t.mes)?.length) console.log(`   ${codigo}: ${t.tipo} ${t.mes} veio vazio e, pedindo de novo, veio com ${porTarefa.get(t.tipo + t.mes).length} linhas`);
+      await espera(2_000);
+      await uma(t, forms2).catch(() => {});
       conta.splice(antes, 1);
+      if (!vazio(t)) recuperados++;
     }
   }
+  if (recuperados) console.log(`   ${codigo}: ${recuperados} meses vieram vazios na 1ª vez e vieram com linhas pedindo de novo`);
   for (const t of tarefas) linhas[t.tipo].push(...(porTarefa.get(t.tipo + t.mes) || []));
   if (sondar) console.log(`   ${codigo}: ${conta.sort().join(" · ")}`);
   return linhas;
