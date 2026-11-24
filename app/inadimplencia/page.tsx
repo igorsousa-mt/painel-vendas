@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const POR_PAGINA = 50;
-const ORDEM: Situacao[] = ["inadimplente", "atencao", "em_dia", "completo", "cancelado"];
+const ORDEM: Situacao[] = ["inadimplente", "atencao", "em_dia", "completo"];
 const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 const corPct = (v: number) => (v >= 0.25 ? "var(--vermelho)" : v >= 0.12 ? "var(--amarelo)" : "var(--verde)");
 
@@ -42,7 +42,7 @@ function agrupar(ls: ItemInad[], chave: (i: ItemInad) => string) {
   for (const i of ls) {
     const k = chave(i);
     const x = m.get(k) || m.set(k, { nome: k, sup: i.supervisor, aval: 0, inad: 0, aten: 0, aberto: 0, recebido: 0 }).get(k)!;
-    if (i.avaliado && i.situacao !== "cancelado") {
+    if (i.avaliado) {
       x.aval++;
       if (i.situacao === "inadimplente") x.inad++;
     }
@@ -153,8 +153,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const vendedores = todosVend; // a busca do filtro dá conta de listas grandes
 
   const doFiltro = filtrar(todos);
-  // cancelados na Hapvida não entram na taxa (nem como inadimplentes, nem na base)
-  const avaliados = doFiltro.filter((i) => i.avaliado && i.situacao !== "cancelado");
+  const avaliados = doFiltro.filter((i) => i.avaliado);
   const inad = avaliados.filter((i) => i.situacao === "inadimplente");
   const taxa = avaliados.length ? inad.length / avaliados.length : 0;
   const por = Object.fromEntries(ORDEM.map((k) => [k, { qtd: 0, aberto: 0 }])) as Record<Situacao, { qtd: number; aberto: number }>;
@@ -443,7 +442,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
               <li>
                 <b>Fonte</b>: Relatórios de Vencimento da Hapvida (Individual e Empresa), de todas as praças, atualizados todo dia
                 {venc.coleta?.em ? ` (último: ${new Date(venc.coleta.em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })})` : ""}. Para quem entrou a partir de {mesBR(VENC_DESDE)},
-                cada parcela vem com o status da própria Hapvida (liquidada ou em aberto). Contrato cancelado na Hapvida aparece como <b>Cancelado</b>, não como inadimplente, e fica fora da taxa. Vendedor e supervisor pelo código do vendedor na base de produção.
+                cada parcela vem com o status da própria Hapvida (liquidada ou em aberto). Vendedor e supervisor pelo código do vendedor na base de produção.
               </li>
             )}
             <li>
