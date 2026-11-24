@@ -266,10 +266,10 @@ export function montarNdi(rows: string[][], fonte: FonteKey): Lancamento[] {
 
 /**
  * PIM SP: o ADIANT. PIM só tem a linha paga (a titular). As outras beneficiárias da mesma empresa na 1ª parcela
- * da aba PIM (as que entraram como REPIQUE, sem valor) ficam em "mais informações" do lançamento e viram
- * lançamentos com status Repique (valor zero), na mesma data, para aparecerem no filtro de Repique.
+ * da aba PIM (as que entraram como REPIQUE, sem valor) ficam em "mais informações" do lançamento da titular,
+ * e a titular também entra no filtro de Repique.
  */
-export function marcarBeneficiariosPim(lancamentos: Lancamento[], pimInfo: Lancamento[]): Lancamento[] {
+export function marcarBeneficiariosPim(lancamentos: Lancamento[], pimInfo: Lancamento[]): void {
   const porEmpresa = new Map<string, Lancamento[]>();
   for (const p of pimInfo) {
     if (parseInt(p.parcela, 10) !== 1) continue;
@@ -277,8 +277,6 @@ export function marcarBeneficiariosPim(lancamentos: Lancamento[], pimInfo: Lanca
     if (emp.length < 5) continue;
     (porEmpresa.get(emp) || porEmpresa.set(emp, []).get(emp)!).push(p);
   }
-  const novos: Lancamento[] = [];
-  const feitos = new Set<string>();
   for (const l of lancamentos) {
     if (l.fonte !== "pim_sp" || l.status === "estorno") continue;
     const emp = String(l.contrato || "").trim().toUpperCase().slice(0, 5);
@@ -295,27 +293,7 @@ export function marcarBeneficiariosPim(lancamentos: Lancamento[], pimInfo: Lanca
     if (!bs.some((b) => b.repique)) continue;
     bs.sort((a, b) => Number(a.repique) - Number(b.repique) || a.codigo.localeCompare(b.codigo));
     l.beneficiarios = bs;
-    if (feitos.has(emp)) continue; // a empresa com mais de um pagamento: os repiques entram uma vez só
-    feitos.add(emp);
-    for (const b of bs.filter((x) => x.repique))
-      novos.push({
-        ...l,
-        id: `rep-${l.id}-${b.codigo}`,
-        contrato: b.codigo,
-        cliente: b.nome,
-        empresa: l.cliente,
-        percentual: "",
-        valorBase: b.base,
-        valor: 0,
-        valorPago: 0,
-        status: "repique",
-        statusTexto: `Repique na empresa de ${l.cliente}${b.anterior ? ` · usuário anterior ${b.anterior}` : ""}`,
-        repique: true,
-        repiqueDe: b.anterior,
-        beneficiarios: bs,
-      });
   }
-  return novos;
 }
 
 /**
@@ -703,17 +681,7 @@ async function carregar(): Promise<Cache> {
   }
   const pimInfo = montarNdi(pim, "pim_sp");
   marcarParcelasPim(lancamentos, pimInfo);
-  // repiques logo abaixo da titular (a ordenação por data é estável, então continuam juntos)
-  const reps = new Map<string, Lancamento[]>();
-  for (const r of marcarBeneficiariosPim(lancamentos, pimInfo)) {
-    const k = r.id.slice(4, r.id.length - r.contrato.length - 1);
-    (reps.get(k) || reps.set(k, []).get(k)!).push(r);
-  }
-  if (reps.size) {
-    const juntos = lancamentos.flatMap((l) => [l, ...(reps.get(l.id) || [])]);
-    lancamentos.length = 0;
-    for (const l of juntos) lancamentos.push(l);
-  }
+  marcarBeneficiariosPim(lancamentos, pimInfo);
   // estornos que vêm direto do Portal de Comissão da Hapvida
   lancamentos.push(...montarEstornosHap(est.estornos, lancamentos, pimInfo, est.estornos.length ? await donosExtra(p150, lancamentos) : undefined));
   lancamentos.sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
