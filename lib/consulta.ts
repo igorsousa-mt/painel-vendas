@@ -99,7 +99,7 @@ export function aplicar(lista: Lancamento[], f: Filtros, ignorar: (keyof Filtros
   if (usa("supervisor") && f.supervisor.length) r = r.filter((l) => f.supervisor.includes(l.supervisor));
   if (usa("vendedor") && f.vendedor.length) r = r.filter((l) => f.vendedor.includes(l.vendedor));
   if (usa("praca") && f.praca.length) r = r.filter((l) => f.praca.includes(chavePraca(l.filial)));
-  if (usa("status") && f.status.length) r = r.filter((l) => f.status.includes(l.status));
+  if (usa("status") && f.status.length) r = r.filter((l) => f.status.some((s) => temStatus(l, s)));
   if (usa("q") && f.q) {
     const q = norm(f.q);
     const qd = f.q.replace(/\D/g, "");
@@ -122,6 +122,10 @@ export type Resumo = {
   porStatus: Record<StatusKey, { qtd: number; valor: number }>;
 };
 
+/** PIM SP: a titular cuja empresa tem beneficiárias de repique também conta no status Repique. */
+export const temRepique = (l: Lancamento) => !!l.beneficiarios?.some((b) => b.repique);
+export const temStatus = (l: Lancamento, s: StatusKey) => l.status === s || (s === "repique" && temRepique(l));
+
 export function resumir(lista: Lancamento[]): Resumo {
   const porStatus = Object.fromEntries(
     (Object.keys(STATUS) as StatusKey[]).map((k) => [k, { qtd: 0, valor: 0 }]),
@@ -133,6 +137,7 @@ export function resumir(lista: Lancamento[]): Resumo {
     valorPago += l.valorPago;
     porStatus[l.status].qtd++;
     porStatus[l.status].valor += l.valor;
+    if (l.status !== "repique" && temRepique(l)) porStatus.repique.qtd++;
   }
   return { qtd: lista.length, valor, valorPago, porStatus };
 }
