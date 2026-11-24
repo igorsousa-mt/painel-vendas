@@ -107,9 +107,7 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
       base === "pim" ? { 1: 1, 2: 1, 3: 1, 4: 0.5 } : base === "pericia" ? (antiga ? { 1: 1, 2: 1, 6: 0.5, 13: 0.5 } : { 1: 1, 2: 1, 3: 1 }) : { 1: 1, 2: 1, 3: 1, 4: 1 };
     const limite = base === "pericia" && ate >= 4 ? 99 : ate; // Individual SP: na visão completa, todas as parcelas da regra
     const daRegra = Object.keys(regraTab).map(Number).filter((n) => n <= limite);
-    // cancelado na Hapvida: situação do contrato CANCELADO, ou a última parcela que aparece está cancelada
-    const ultimaLinha = [...r.parcelas.entries()].sort((a, b) => b[0] - a[0])[0]?.[1];
-    const cancelado = r.situacao.startsWith("CANCEL") || ultimaLinha?.st === "C";
+    const cancelado = r.situacao.startsWith("CANCEL");
     // situação de cada parcela: paga / não paga / sem informação
     const estado = (n: number): "paga" | "aberta" | "?" => {
       const p = r.parcelas.get(n);
@@ -125,7 +123,7 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
     const faltam = devidas.filter((n) => estado(n) === "aberta");
     const inad = faltam.filter((n) => vence(n) <= somaMes(ref, -1));
     const todas = daRegra.filter((n) => n > 1).every((n) => estado(n) === "paga");
-    const situacao: Situacao = todas ? "completo" : cancelado ? "cancelado" : inad.length ? "inadimplente" : faltam.length ? "atencao" : "em_dia";
+    const situacao: Situacao = inad.length ? "inadimplente" : faltam.length ? "atencao" : todas ? "completo" : "em_dia";
     const pagas = [...r.parcelas.keys(), ...(r.tipo === "PIM" ? [1] : [])].filter((n) => n <= Math.max(...daRegra) && estado(n) === "paga");
     const ultima = pagas.length ? Math.max(...pagas) : 0;
     const pu = r.parcelas.get(ultima);
@@ -170,8 +168,8 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
       avaliado: mv <= somaMes(ref, -2),
       valorParcela: r.valor,
       recebido: pagas.filter((n) => daRegra.includes(n) || base === "ne" || base === "pim_ne").reduce((a, n) => a + r.valor * (regraTab[n] ?? 1), 0),
-      emAberto: situacao === "cancelado" ? 0 : emAberto, // cliente cancelado: não há mensalidade a cobrar
-      comissaoTravada: situacao === "cancelado" ? 0 : travada,
+      emAberto,
+      comissaoTravada: travada,
       regra: base === "pericia" ? (antiga ? "Até mar/26" : "A partir de abr/26") : c?.pct,
       mes: mv,
       perdaVend,
