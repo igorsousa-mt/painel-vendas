@@ -152,9 +152,10 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
     let perdaVend = 0;
     if (perdidas.length) {
       if (base === "ne") {
-        // Individual: Fortaleza (156, 9876, 735, 9050), Ribeirão Preto e Minas Gerais = 50% nas 3 primeiras; as outras praças = 100% só da 1ª
+        // Individual: vale o % do contrato na Pgtos 150% ("50%" = 50% nas 3 primeiras; "100%" = só a 1ª);
+        // sem o contrato na planilha, pela praça: Fortaleza (156, 9876, 735, 9050), Ribeirão Preto e Minas Gerais = 50%; as outras = só a 1ª
         const bv = c?.valorContrato || r.valor;
-        const cinquenta = praca50(r.praca);
+        const cinquenta = c?.pct ? !/^100/.test(c.pct.trim()) : praca50(r.praca);
         for (const n of perdidas) perdaVend += cinquenta ? bv * 0.5 : n === 1 ? bv : 0;
       } else if (base === "pericia") {
         // Individual SP: 100% só da 1ª (adesão)
