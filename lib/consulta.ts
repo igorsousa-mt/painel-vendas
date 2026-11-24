@@ -4,7 +4,7 @@ import { norm, STATUS, FONTES, apelidar } from "./data";
 import type { Sessao } from "./auth";
 
 export type Filtros = {
-  fonte: FonteKey | "";
+  fonte: FonteKey[]; // origem (várias); na URL: "origem" (o antigo "fonte" ainda vale)
   periodo: string[]; // vários marcados = qualquer um deles: "yyyy-mm" | "3m" | "6m" | "12m" | "todos"
   supervisor: string[]; // vários marcados = qualquer um deles; vazio = todos
   vendedor: string[];
@@ -32,9 +32,8 @@ export function montarLink(rota: string, valores: Record<string, string | number
 
 export function lerFiltros(sp: Record<string, string | string[] | undefined>, mesPadrao: string): Filtros {
   const s = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : sp[k]) || "";
-  const fonte = s("fonte") as FonteKey;
   return {
-    fonte: fonte in FONTES ? fonte : "",
+    fonte: [...new Set([...multi(sp.origem), ...multi(sp.fonte)])].filter((x): x is FonteKey => x in FONTES),
     periodo: multi(sp.periodo).length ? multi(sp.periodo) : [mesPadrao],
     supervisor: multi(sp.supervisor).map(norm),
     vendedor: multi(sp.vendedor),
@@ -95,7 +94,7 @@ export function filtrarPeriodo<T extends { mes: string }>(lista: T[], periodo: s
 export function aplicar(lista: Lancamento[], f: Filtros, ignorar: (keyof Filtros)[] = []) {
   const usa = (k: keyof Filtros) => !ignorar.includes(k);
   let r = lista;
-  if (usa("fonte") && f.fonte) r = r.filter((l) => l.fonte === f.fonte);
+  if (usa("fonte") && f.fonte.length) r = r.filter((l) => f.fonte.includes(l.fonte));
   if (usa("periodo")) r = filtrarPeriodo(r, f.periodo);
   if (usa("supervisor") && f.supervisor.length) r = r.filter((l) => f.supervisor.includes(l.supervisor));
   if (usa("vendedor") && f.vendedor.length) r = r.filter((l) => f.vendedor.includes(l.vendedor));
