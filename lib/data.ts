@@ -73,7 +73,12 @@ export type Lancamento = {
   parcela3: Parcela;
   /** PIM SP (ADIANT. PIM): parcelas da empresa na aba PIM 2025/26, ex. "1:paga,2:paga,3:pendente" */
   parcelasPim?: string;
+  /** aba PIM: usuário anterior do repique (coluna S, "S 3010V...") */
+  repiqueDe?: string;
+  /** PIM SP (ADIANT. PIM): beneficiárias da empresa na 1ª parcela da aba PIM (titular e repiques) */
+  beneficiarios?: Beneficiario[];
 };
+export type Beneficiario = { nome: string; codigo: string; repique: boolean; anterior: string; base: number };
 
 // ======================= utilitários =======================
 
@@ -250,12 +255,67 @@ export function montarNdi(rows: string[][], fonte: FonteKey): Lancamento[] {
       dataPrevista: "",
       status: st,
       statusTexto: stTxt,
-      repique: norm(g("REPIQUE/USUARIO ANT.")).startsWith("S"),
+      repique: norm(g("REPIQUE/USUARIO ANT.")).startsWith("S") || st === "repique",
+      repiqueDe: (g("REPIQUE/USUARIO ANT.").match(/^\s*S\s+(\S+)/i) || [])[1] || "",
       parcela2: "nao_prevista",
       parcela3: "nao_prevista",
     });
   });
   return out;
+}
+
+/**
+ * PIM SP: o ADIANT. PIM só tem a linha paga (a titular). As outras beneficiárias da mesma empresa na 1ª parcela
+ * da aba PIM (as que entraram como REPIQUE, sem valor) ficam em "mais informações" do lançamento e viram
+ * lançamentos com status Repique (valor zero), na mesma data, para aparecerem no filtro de Repique.
+ */
+export function marcarBeneficiariosPim(lancamentos: Lancamento[], pimInfo: Lancamento[]): Lancamento[] {
+  const porEmpresa = new Map<string, Lancamento[]>();
+  for (const p of pimInfo) {
+    if (parseInt(p.parcela, 10) !== 1) continue;
+    const emp = String(p.contrato || "").trim().toUpperCase().slice(0, 5);
+    if (emp.length < 5) continue;
+    (porEmpresa.get(emp) || porEmpresa.set(emp, []).get(emp)!).push(p);
+  }
+  const novos: Lancamento[] = [];
+  const feitos = new Set<string>();
+  for (const l of lancamentos) {
+    if (l.fonte !== "pim_sp" || l.status === "estorno") continue;
+    const emp = String(l.contrato || "").trim().toUpperCase().slice(0, 5);
+    const ls = porEmpresa.get(emp);
+    if (!ls) continue;
+    const vistos = new Set<string>();
+    const bs: Beneficiario[] = [];
+    for (const p of ls) {
+      const cod = String(p.contrato || "").trim().toUpperCase();
+      if (!cod || vistos.has(cod)) continue;
+      vistos.add(cod);
+      bs.push({ nome: p.cliente, codigo: cod, repique: p.repique || p.status === "repique", anterior: p.repiqueDe || "", base: p.valorBase });
+    }
+    if (!bs.some((b) => b.repique)) continue;
+    bs.sort((a, b) => Number(a.repique) - Number(b.repique) || a.codigo.localeCompare(b.codigo));
+    l.beneficiarios = bs;
+    if (feitos.has(emp)) continue; // a empresa com mais de um pagamento: os repiques entram uma vez só
+    feitos.add(emp);
+    for (const b of bs.filter((x) => x.repique))
+      novos.push({
+        ...l,
+        id: `rep-${l.id}-${b.codigo}`,
+        contrato: b.codigo,
+        cliente: b.nome,
+        empresa: l.cliente,
+        percentual: "",
+        valorBase: b.base,
+        valor: 0,
+        valorPago: 0,
+        status: "repique",
+        statusTexto: `Repique na empresa de ${l.cliente}${b.anterior ? ` · usuário anterior ${b.anterior}` : ""}`,
+        repique: true,
+        repiqueDe: b.anterior,
+        beneficiarios: bs,
+      });
+  }
+  return novos;
 }
 
 /**
@@ -643,6 +703,7 @@ async function carregar(): Promise<Cache> {
   }
   const pimInfo = montarNdi(pim, "pim_sp");
   marcarParcelasPim(lancamentos, pimInfo);
+  lancamentos.push(...marcarBeneficiariosPim(lancamentos, pimInfo));
   // estornos que vêm direto do Portal de Comissão da Hapvida
   lancamentos.push(...montarEstornosHap(est.estornos, lancamentos, pimInfo, est.estornos.length ? await donosExtra(p150, lancamentos) : undefined));
   lancamentos.sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
