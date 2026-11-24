@@ -703,7 +703,17 @@ async function carregar(): Promise<Cache> {
   }
   const pimInfo = montarNdi(pim, "pim_sp");
   marcarParcelasPim(lancamentos, pimInfo);
-  lancamentos.push(...marcarBeneficiariosPim(lancamentos, pimInfo));
+  // repiques logo abaixo da titular (a ordenação por data é estável, então continuam juntos)
+  const reps = new Map<string, Lancamento[]>();
+  for (const r of marcarBeneficiariosPim(lancamentos, pimInfo)) {
+    const k = r.id.slice(4, r.id.length - r.contrato.length - 1);
+    (reps.get(k) || reps.set(k, []).get(k)!).push(r);
+  }
+  if (reps.size) {
+    const juntos = lancamentos.flatMap((l) => [l, ...(reps.get(l.id) || [])]);
+    lancamentos.length = 0;
+    for (const l of juntos) lancamentos.push(l);
+  }
   // estornos que vêm direto do Portal de Comissão da Hapvida
   lancamentos.push(...montarEstornosHap(est.estornos, lancamentos, pimInfo, est.estornos.length ? await donosExtra(p150, lancamentos) : undefined));
   lancamentos.sort((a, b) => vitalicioPorUltimo(a.fonte) - vitalicioPorUltimo(b.fonte) || b.dataVenda.localeCompare(a.dataVenda));
