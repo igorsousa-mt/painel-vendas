@@ -227,7 +227,7 @@ export async function exigirSessao(): Promise<Sessao> {
 
 // telas de cada perfil (master vê todas; gerente e supervisor, todas menos Controle de Relatórios e Acessos)
 export type Tela = "pagamentos" | "confirmacao" | "inadimplencia" | "producao" | "andamento" | "auditoria" | "estornos" | "conferencia" | "acessos";
-const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "auditoria", "conferencia"];
+const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "auditoria", "conferencia", "estornos"];
 const TELAS_VENDEDOR: Tela[] = ["pagamentos", "producao", "confirmacao", "inadimplencia", "auditoria"];
 // ---------- acesso restrito (aba "Acesso restrito" do Acessos Painel) ----------
 // A = login ou CPF, B = nome, C = telas liberadas (ex.: "Adesões, Produção"), D = sem estornos (SIM/NAO).
