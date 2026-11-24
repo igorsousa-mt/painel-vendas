@@ -4,7 +4,8 @@ import { getDados, apelidar, garantirApelidos } from "@/lib/data";
 import { getPimGeral } from "@/lib/pimGeral";
 import { getVencimentos } from "@/lib/hapvidaVenc";
 import { getProducao } from "@/lib/producao";
-import { inadVencimentos, baseDoReg, VENC_DESDE } from "@/lib/inadVenc";
+import { inadVencimentos, baseDoReg, VENC_DESDE, praca50 } from "@/lib/inadVenc";
+import { codigoPraca } from "@/lib/pracas";
 import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
 import {
   inadNe, inadPimNe, inadPim, inadPericia, inadVitalicio, mesReferencia, somaMes, hoje,
@@ -190,9 +191,12 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
     let v = 0;
     if (ns.length) {
       if (i.base === "ne") {
+        // mesma regra por praça: Fortaleza, Ribeirão Preto e Minas Gerais 50% nas 3 primeiras; as outras só a 1ª (já paga aqui)
         const c = p150.get(i.codigo.toUpperCase());
-        if (!c || !/^100/.test(c.pct.trim())) for (const n of ns) v += (n === 2 ? c?.v2 : c?.v3) || i.valorParcela * 0.5;
-      } else if (i.base === "pim" || i.base === "pericia") {
+        if (praca50(codigoPraca(c?.filial || ""))) v = ns.length * (c?.valorContrato || i.valorParcela) * 0.5;
+      } else if (i.base === "pericia") {
+        v = 0; // Individual SP: o vendedor recebe só a 1ª
+      } else if (i.base === "pim") {
         const k = i.base === "pim" ? "pim|" + i.codigo.toUpperCase().slice(0, 5) : "per|" + i.codigo.toUpperCase().slice(0, 11);
         v = ns.length * i.valorParcela * (pctVend.get(k) ?? 0.5);
       } else v = ns.length * i.valorParcela * 0.5;
@@ -477,9 +481,9 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             {!vit && (
               <li>
                 <b>Comissão perdida</b>: a comissão que o vendedor deixa de receber nas parcelas até a 3ª que já venceram e o cliente não pagou (inclusive a 1ª, se o cliente não pagou nem ela).
-                Individual: pela Pgtos 150% — "50%" recebe 50% na 1ª, 2ª e 3ª (valores da planilha); "100%" recebe só a 1ª.
-                PIM SP e Individual SP: pela regra do vendedor na NDI SP, pelo status da 1ª parcela do cliente ("PAGO 50%" = 50% nas 3 primeiras; "PAGO" = 100% só da 1ª), ou, se o cliente não estiver na planilha, a do cliente mais recente do mesmo vendedor.
-                Sem regra na planilha: PIM SP 50% nas 3 primeiras; Individual SP só a 1ª. PIM fora de SP: 50% da mensalidade na 2ª e 3ª (a 1ª é paga na adesão).
+                Individual: em Fortaleza (Matriz, VH Amels, Conceito e VH Conceito), Ribeirão Preto e Minas Gerais o vendedor recebe 50% nas 3 primeiras; nas outras praças, 100% só da 1ª.
+                Individual SP: 100% só da 1ª (adesão). PIM SP: 50% nas 3 primeiras (a 1ª é paga na adesão), exceto vendedores 100% (na NDI SP aparece "PAGO" em vez de "PAGO 50%"), que recebem só a 1ª.
+                PIM fora de SP: 50% da mensalidade na 2ª e 3ª (a 1ª é paga na adesão).
               </li>
             )}
             {vit && (
