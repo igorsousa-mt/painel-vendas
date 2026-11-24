@@ -24,6 +24,7 @@ export type ContratoPim = {
   e2: boolean; e3: boolean; e4: boolean; // 2ª, 3ª e 4ª parcela do cliente pagas (PG)
   m2: string; m3: string; m4: string; // yyyy-mm em que foram pagas
   cancelado: boolean;
+  login: string; // código da empresa na Hapvida (5 caracteres)
 };
 
 type Cache = { lista: ContratoPim[]; em: number; erro: string };
@@ -37,7 +38,7 @@ function montar(rows: string[][]): ContratoPim[] {
   const iSeg = ix("SEGUNDA"), iTer = ix("TERCEIRA"), iQua = ix("QUARTA");
   const c = {
     prop: ix("PROPOSTA"), razao: ix("RAZAO SOCIAL"), cod: ix("COD VENDEDOR"), vend: ix("VENDEDOR"),
-    data: ix("DATA"), valor: ix("VALOR"), sup: ix("SUPERVISOR"), ano: ix("ANO"), mes: ix("MES"),
+    data: ix("DATA"), valor: ix("VALOR"), sup: ix("SUPERVISOR"), ano: ix("ANO"), mes: ix("MES"), login: ix("LOGIN"),
   };
   if (iSeg < 0 || iTer < 0 || iQua < 0 || c.razao < 0 || c.sup < 0) throw new Error("Cabeçalho da aba PIM 2024 mudou.");
   const g = (r: string[], i: number) => (i >= 0 ? String(r[i] ?? "").trim() : "");
@@ -65,6 +66,7 @@ function montar(rows: string[][]): ContratoPim[] {
       e2: p2.pg, e3: p3.pg, e4: p4.pg,
       m2: p2.mes, m3: p3.mes, m4: p4.mes,
       cancelado: p2.cancelado || p3.cancelado || p4.cancelado,
+      login: g(r, c.login).toUpperCase(),
     });
   }
   return out;
