@@ -64,6 +64,12 @@ async function formulario(sess, proc) {
     campos[nome] = (m[0].match(/value=["']?([^"'>]*)/i) || [])[1] || "";
   }
   if (!acao || !("pArea" in campos)) throw new Error(`${proc}: formulário não abriu (sessão expirou?)`);
+  if (process.env.SONDAR) {
+    const ocultos = Object.entries(campos).filter(([k]) => !/pPessoa|pNoCache|pIdSessao/i.test(k)).map(([k, v]) => `${k}=${v}`).join(", ");
+    const selects = [...html.matchAll(/<select[^>]*name=["']?([^"' >]+)[^>]*>([\s\S]*?)<\/select>/gi)]
+      .map((m) => m[1] + "[" + [...m[2].matchAll(/<option[^>]*value=["']?([^"' >]*)["']?[^>]*>([^<]*)/gi)].map((o) => o[1] + ":" + o[2].trim()).join(" | ") + "]");
+    console.log(`[form ${sess.__codigo || ""} ${proc}] ${ocultos} ; ${selects.join(" ; ")}`);
+  }
   return { acao: acao.split("?")[0].replace(/^.*\//, ""), campos: { ...campos, ...sess } };
 }
 
@@ -92,6 +98,7 @@ const PRACAS_JUNTAS = Math.max(1, Number(process.env.VENC_PRACAS_JUNTAS) || 5);
 // ---------- uma praça ----------
 async function coletarPraca(codigo, senha, meses, sondar) {
   const sess = await login(codigo, senha);
+  Object.defineProperty(sess, "__codigo", { value: codigo, enumerable: false });
   const fInd = await formulario(sess, "AdmRelVencIndividual");
   const fEmp = await formulario(sess, "AdmRelVencEmpresa");
   const tarefas = [];
