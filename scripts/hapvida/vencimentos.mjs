@@ -88,25 +88,28 @@ async function csvDoMes(form, extra, mes) {
   });
 }
 
-const COD_ST = { LIQUIDADO: "L", "LIQUIDADO N/COB": "N", "ENVIADO COBRANCA": "E", "EM ABERTO/COBRANCA": "A", "EM ABERTO": "A", CANCELADO: "C" };
+const COD_ST = { LIQUIDADO: "L", "LIQUIDADO N/COB": "N", "ENVIADO COBRANCA": "E", "EM ABERTO/COBRANCA": "A", "EM ABERTO": "A", CANCELADO: "C", "LIQUIDADO PARCIAL": "P" };
 const stCod = (s) => COD_ST[String(s || "").trim().toUpperCase()] || (s ? "X" : "");
 const estranhos = new Map();
-const PAGO = new Set(["L", "N"]);
+const PAGO = new Set(["L", "N", "P"]);
 const POR_PRACA = Math.max(1, Number(process.env.VENC_POR_PRACA) || 1);
 const PRACAS_JUNTAS = Math.max(1, Number(process.env.VENC_PRACAS_JUNTAS) || 5);
 
 // ---------- uma praça ----------
 async function coletarPraca(codigo, senha, meses, sondar) {
-  const sess = await login(codigo, senha);
-  Object.defineProperty(sess, "__codigo", { value: codigo, enumerable: false });
-  const fInd = await formulario(sess, "AdmRelVencIndividual");
-  const fEmp = await formulario(sess, "AdmRelVencEmpresa");
+  // a sessão do portal expira no meio das praças grandes: quando um relatório falha, entra de novo e repete
+  const entrar = async () => {
+    const sess = await login(codigo, senha);
+    Object.defineProperty(sess, "__codigo", { value: codigo, enumerable: false });
+    return { fInd: await formulario(sess, "AdmRelVencIndividual"), fEmp: await formulario(sess, "AdmRelVencEmpresa") };
+  };
+  let atual = await entrar();
   const tarefas = [];
   for (const mes of meses) tarefas.push({ tipo: "IND", mes }, { tipo: "PIM", mes });
   const linhas = { IND: [], PIM: [] };
   const conta = [];
   const porTarefa = new Map();
-  const uma = async ({ tipo, mes }, forms = { fInd, fEmp }) => {
+  const uma = async ({ tipo, mes }, forms = atual) => {
     const t0 = Date.now();
     const rows =
       tipo === "IND"
@@ -135,8 +138,9 @@ async function coletarPraca(codigo, senha, meses, sondar) {
             await uma(t);
             break;
           } catch (e) {
-            if (k >= 2) { falha = e; break; }
-            await espera(15_000);
+            if (k >= 3) { falha = e; break; }
+            await espera(15_000 * k);
+            atual = await entrar().catch(() => atual);
           }
         }
       }
@@ -151,8 +155,7 @@ async function coletarPraca(codigo, senha, meses, sondar) {
     const vazios = tarefas.filter((t) => vazio(t) && tarefas.some((o) => o.tipo === t.tipo && !vazio(o)));
     if (!vazios.length) break;
     await espera(5_000 * rodada);
-    const s2 = await login(codigo, senha);
-    const forms2 = { fInd: await formulario(s2, "AdmRelVencIndividual"), fEmp: await formulario(s2, "AdmRelVencEmpresa") };
+    const forms2 = await entrar();
     for (const t of vazios) {
       const antes = conta.length;
       await espera(2_000);
@@ -231,7 +234,8 @@ const pracas = String(process.env.HAPVIDA_PRACAS || "")
     const [codigo = "", senha = "", senhaRel = ""] = l.split(";").map((x) => x.trim());
     return { codigo: codigo.toUpperCase(), senha: senhaRel || senha };
   })
-  .filter((p) => p.codigo && p.senha);
+  .filter((p) => p.codigo && p.senha)
+  .filter((p) => !process.env.VENC_PRACAS || process.env.VENC_PRACAS.toUpperCase().split(/[,; ]+/).includes(p.codigo));
 if (!pracas.length) {
   console.error("HAPVIDA_PRACAS vazio.");
   process.exit(1);
