@@ -159,14 +159,14 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
         // Individual: vale o % do contrato na Pgtos 150% ("50%" = 50% nas 3 primeiras; "100%" = só a 1ª);
         // sem o contrato na planilha, pela praça: Fortaleza (156, 9876, 735, 9050), Ribeirão Preto e Minas Gerais = 50%; as outras = só a 1ª
         // Só conta a parcela que o vendedor de fato não recebeu: a 1ª só se não foi paga a ele (sem data ou "PGTO RETIDO");
-        // a 2ª/3ª só se a Pgtos 150% também não mostra a parcela como paga. Valores da própria planilha (comissão da 1ª, 2ª e 3ª).
-        const bv = c?.valorContrato || r.valor;
+        // a 2ª/3ª só se a Pgtos 150% também não mostra a parcela como paga. Valor: % sobre a parcela (mensalidade) mostrada na tela.
+        const bv = r.valor;
         const cinquenta = c?.pct ? !/^100/.test(c.pct.trim()) : praca50(r.praca);
         const recebeu1 = !!c && !!c.dt1 && !/RETID/i.test(c.obs1 || "");
         for (const n of perdidas) {
           if ((n === 1 && recebeu1) || (n === 2 && c?.e2) || (n === 3 && c?.e3)) continue;
-          if (cinquenta) perdaVend += (n === 1 ? c?.v1 : n === 2 ? c?.v2 : c?.v3) || bv * 0.5;
-          else if (n === 1) perdaVend += c?.v1 || bv;
+          if (cinquenta) perdaVend += bv * 0.5;
+          else if (n === 1) perdaVend += bv;
         }
       } else if (base === "pericia") {
         // Individual SP: 100% só da 1ª (adesão), se ela não foi paga ao vendedor na NDI SP
