@@ -183,6 +183,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const p150 = memo.p150!;
   const perdas = new Map<string, number>();
   const perdida = (i: ItemInad) => {
+    if (i.perdaVend !== undefined) return i.perdaVend; // dos Relatórios de Vencimento: já vem pela regra do vendedor
     const ja = perdas.get(i.id);
     if (ja !== undefined) return ja;
     const ns = (i.faltando.match(/\d+/g) || []).map(Number).filter((n) => n === 2 || n === 3);
@@ -475,9 +476,10 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             )}
             {!vit && (
               <li>
-                <b>Comissão perdida</b>: o que o vendedor deixa de receber na 2ª e 3ª parcela que não entraram (a 4ª não conta, o vendedor recebe até a 3ª).
-                No Individual, pelo % de cada contrato na Pgtos 150%: quem recebe 100% na 1ª não perde nada; quem recebe 50% perde o valor da 2ª/3ª da planilha (ou 50% da mensalidade, se ainda não estiver lá).
-                No PIM SP e no Individual SP, pelo % que o vendedor recebe nas parcelas pagas do mesmo cliente (ex. "PAGO 50%"), ou 50% se não houver nenhuma. No PIM fora de SP, 50% da mensalidade.
+                <b>Comissão perdida</b>: a comissão que o vendedor deixa de receber nas parcelas até a 3ª que já venceram e o cliente não pagou (inclusive a 1ª, se o cliente não pagou nem ela).
+                Individual: pela Pgtos 150% — "50%" recebe 50% na 1ª, 2ª e 3ª (valores da planilha); "100%" recebe só a 1ª.
+                PIM SP e Individual SP: pela regra do vendedor na NDI SP (status da 2ª/3ª: "PAGO 50%" = 50% nas 3 primeiras; "EMPRESA" = só a 1ª, 100%), do próprio cliente ou, se ainda não houver, a mais recente do vendedor.
+                Sem regra na planilha: PIM SP 50% nas 3 primeiras; Individual SP só a 1ª. PIM fora de SP: 50% da mensalidade na 2ª e 3ª (a 1ª é paga na adesão).
               </li>
             )}
             {vit && (
