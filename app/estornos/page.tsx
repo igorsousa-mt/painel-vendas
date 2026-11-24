@@ -140,7 +140,7 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
   const qsExport = montarLink("", {
     periodo: f.periodo,
     praca: f.praca,
-    fonte: x.origem.length === 1 ? x.origem[0] : "",
+    origem: x.origem,
     supervisor: f.supervisor,
     vendedor: f.vendedor,
     q: f.q,
