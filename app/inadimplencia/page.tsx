@@ -2,6 +2,9 @@ import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
 import { getDados, apelidar, garantirApelidos } from "@/lib/data";
 import { getPimGeral } from "@/lib/pimGeral";
+import { getVencimentos } from "@/lib/hapvidaVenc";
+import { getProducao } from "@/lib/producao";
+import { inadVencimentos, baseDoReg, VENC_DESDE } from "@/lib/inadVenc";
 import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
 import {
   inadNe, inadPimNe, inadPim, inadPericia, inadVitalicio, mesReferencia, somaMes, hoje,
@@ -21,7 +24,7 @@ const corPct = (v: number) => (v >= 0.25 ? "var(--vermelho)" : v >= 0.12 ? "var(
 
 // cálculo pesado: guarda por base de dados (troca a cada atualização das planilhas)
 // itens3: a mesma conta só até a 3ª parcela (visão de supervisor e vendedor); perd3: comissão perdida de cada item (até a 3ª), para todos
-let memo: { ref: unknown; ref2: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>>; itens3?: Partial<Record<BaseInad, ItemInad[]>>; perd3?: Map<string, number> } | null = null;
+let memo: { ref: unknown; ref2: unknown; ref3: unknown; ref4: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>>; itens3?: Partial<Record<BaseInad, ItemInad[]>>; perd3?: Map<string, number> } | null = null;
 
 function Selo({ s }: { s: Situacao }) {
   const st = SITUACAO[s];
@@ -55,34 +58,47 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const spTodos = await searchParams;
   const sp = um(spTodos); // filtros de uma opção; os de várias usam multi(spTodos.x)
   // apelidos antes do PIM Fortaleza (quando o painel liga pelo snapshot, eles ainda não foram lidos)
-  const [dados, pimNe] = await Promise.all([getDados(), getPimGeral(), garantirApelidos()]);
+  const [dados, pimNe, , venc, prod] = await Promise.all([getDados(), getPimGeral(), garantirApelidos(), getVencimentos(), getProducao()]);
   const master = sessao.perfil === "master";
   const eVend = sessao.perfil === "vendedor";
   // supervisor e vendedor: só até a 3ª parcela (master, gerente e cobrança veem tudo); comissão perdida aparece para todos
   const restrito = eVend || sessao.perfil === "supervisor";
   const ref = mesReferencia();
 
-  if (!memo || memo.ref !== dados || memo.ref2 !== pimNe || memo.mes !== ref) {
+  // Relatórios de Vencimento da Hapvida (quando o robô já rodou): Individual, PIM e Individual SP a partir de jan/25
+  // saem deles; o que entrou antes continua pelas planilhas de antes.
+  const comVenc = new Set(venc.regs.map(baseDoReg));
+  const fontes = { vend: prod.vend, contratos150: dados.contratos150, pimInfo: dados.pimInfo, periciaInfo: dados.periciaInfo, pimNe: pimNe.lista, apelidar };
+  const juntar = (antigos: Partial<Record<BaseInad, ItemInad[]>>, ate: number) => {
+    if (!comVenc.size) return antigos;
+    const novos = inadVencimentos(venc.regs, fontes, ref, ate);
+    const out = { ...antigos };
+    for (const b of comVenc) out[b] = [...(antigos[b] || []).filter((i) => i.mes < VENC_DESDE), ...novos.filter((i) => i.base === b)];
+    return out;
+  };
+  if (!memo || memo.ref !== dados || memo.ref2 !== pimNe || memo.ref3 !== venc || memo.ref4 !== prod || memo.mes !== ref) {
     memo = {
       ref: dados,
       ref2: pimNe,
+      ref3: venc,
+      ref4: prod,
       mes: ref,
-      itens: {
+      itens: juntar({
         ne: inadNe(dados.contratos150, ref),
         pim_ne: inadPimNe(pimNe.lista, ref).map((i) => ({ ...i, supervisor: apelidar(i.supervisor) })),
         pim: inadPim(dados.pimInfo, ref),
         pericia: inadPericia(dados.periciaInfo, ref),
         vitalicio: inadVitalicio(dados.pimInfo, dados.lancamentos.filter((l) => l.fonte === "vit_pim"), ref),
-      },
+      }, 4),
     };
   }
   if (!memo.itens3) {
-    memo.itens3 = {
+    memo.itens3 = juntar({
       ne: inadNe(dados.contratos150, ref, 3),
       pim_ne: inadPimNe(pimNe.lista, ref, 3).map((i) => ({ ...i, supervisor: apelidar(i.supervisor) })),
       pim: inadPim(dados.pimInfo, ref, 3),
       pericia: inadPericia(dados.periciaInfo, ref, 3),
-    };
+    }, 3);
     memo.perd3 = new Map(Object.values(memo.itens3).flatMap((ls) => (ls || []).map((i) => [i.id, i.emAberto * 0.5] as [string, number])));
   }
   const fonte = restrito ? memo.itens3! : memo.itens;
@@ -389,6 +405,13 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
         <div className="card card-pad" style={{ marginTop: 16 }}>
           <h3 style={{ margin: "0 0 6px" }}>Como foi calculado</h3>
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+            {comVenc.size > 0 && (
+              <li>
+                <b>Fonte</b>: Relatórios de Vencimento da Hapvida (Individual e Empresa), de todas as praças, atualizados todo dia
+                {venc.coleta?.em ? ` (último: ${new Date(venc.coleta.em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })})` : ""}. Para quem entrou a partir de {mesBR(VENC_DESDE)},
+                cada parcela vem com o status da própria Hapvida (liquidada ou em aberto). Vendedor e supervisor pelo código do vendedor na base de produção.
+              </li>
+            )}
             <li>
               <b>Referência</b>: {mesBR(ref)}, o último mês fechado. A parcela de cada mês vence um mês depois da anterior (a 2ª no mês seguinte à entrada, e assim por diante).
               <b> Inadimplente</b>: uma parcela que venceu até {mesBR(somaMes(ref, -1))} não entrou. <b>Atenção</b>: falta só a de {mesBR(ref)}, que pode ser atraso de lançamento.
