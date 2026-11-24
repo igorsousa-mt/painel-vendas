@@ -11,6 +11,10 @@ import { somaMes, type BaseInad, type Contrato150, type ItemInad, type Situacao 
 /** Primeiro mês de cadastro que vem dos relatórios de vencimento (antes disso, a tela usa as planilhas de antes). */
 export const VENC_DESDE = "2025-01";
 
+/** Praças do Individual em que o vendedor recebe 50% nas 3 primeiras parcelas (nas outras, 100% só da 1ª). */
+const PRACAS_50 = new Set(["156", "9876", "735", "9050", "194A", "1A58"]);
+export const praca50 = (codigo: string) => PRACAS_50.has(String(codigo || "").replace(/^0+/, "").toUpperCase());
+
 const ord = (n: number) => n + "ª";
 
 export type FontesVend = {
@@ -86,7 +90,6 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
     return { cli, ven };
   };
   const rPim = regras(f.pimInfo, 5);
-  const rPer = regras(f.periciaInfo, 11);
 
   const dono = (r: RegVenc): Dono => {
     let cod = r.codVendedor;
@@ -148,18 +151,21 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
     let perdaVend = 0;
     if (perdidas.length) {
       if (base === "ne") {
-        // Pgtos 150%: "50%" = 50% nas 3 primeiras (valores da 1ª, 2ª e 3ª da planilha); "100%" = só a 1ª
-        const cem = !!c && /^100/.test(c.pct.trim());
-        for (const n of perdidas) {
-          if (cem) perdaVend += n === 1 ? c!.v1 || r.valor : 0;
-          else perdaVend += (n === 1 ? c?.v1 : n === 2 ? c?.v2 : c?.v3) || r.valor * 0.5;
-        }
+        // Individual: Fortaleza (156, 9876, 735, 9050), Ribeirão Preto e Minas Gerais = 50% nas 3 primeiras; as outras praças = 100% só da 1ª
+        const bv = c?.valorContrato || r.valor;
+        const cinquenta = praca50(r.praca);
+        for (const n of perdidas) perdaVend += cinquenta ? bv * 0.5 : n === 1 ? bv : 0;
+      } else if (base === "pericia") {
+        // Individual SP: 100% só da 1ª (adesão)
+        if (perdidas.includes(1)) perdaVend += r.valor;
+      } else if (base === "pim") {
+        // PIM SP: 50% nas 3 primeiras (a 1ª é paga na adesão); vendedor que é 100% ("PAGO" sem % na NDI SP) recebe só a 1ª
+        const rg = rPim.cli.get(r.codigo.slice(0, 5)) || rPim.ven.get(nomeV(d.vendedor))?.r;
+        const p23 = rg && rg.p1 >= 1 ? rg.p23 : 0.5;
+        for (const n of perdidas) if (n > 1) perdaVend += r.valor * p23;
       } else {
-        const sp = base === "pim" ? rPim : base === "pericia" ? rPer : null;
-        const k = base === "pim" ? r.codigo.slice(0, 5) : r.codigo.slice(0, 11);
-        const padrao: Regra = base === "pericia" ? { p1: 1, p23: 0 } : { p1: 0.5, p23: 0.5 };
-        const rg = (sp && (sp.cli.get(k) || sp.ven.get(nomeV(d.vendedor))?.r)) || padrao;
-        for (const n of perdidas) perdaVend += r.valor * (n === 1 ? rg.p1 : rg.p23);
+        // PIM fora de SP: 50% na 2ª e 3ª
+        for (const n of perdidas) if (n > 1) perdaVend += r.valor * 0.5;
       }
     }
     const travada = base === "ne" ? faltam.filter((n) => n === 2 || n === 3).reduce((a, n) => a + (c ? (n === 2 ? c.v2 : c.v3) : r.valor * 0.5), 0) : 0;
