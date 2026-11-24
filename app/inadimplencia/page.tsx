@@ -193,7 +193,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
       if (i.base === "ne") {
         // % do contrato na Pgtos 150% (ou, sem ele, a regra da praça); quem é 100% recebe só a 1ª (já paga aqui)
         const c = p150.get(i.codigo.toUpperCase());
-        if (c?.pct ? !/^100/.test(c.pct.trim()) : praca50(codigoPraca(c?.filial || ""))) v = ns.length * (c?.valorContrato || i.valorParcela) * 0.5;
+        if (c?.pct ? !/^100/.test(c.pct.trim()) : praca50(codigoPraca(c?.filial || ""))) v = ns.length * i.valorParcela * 0.5;
       } else if (i.base === "pericia") {
         v = 0; // Individual SP: o vendedor recebe só a 1ª
       } else if (i.base === "pim") {
@@ -480,7 +480,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             )}
             {!vit && (
               <li>
-                <b>Comissão perdida</b>: a comissão que o vendedor deixa de receber nas parcelas até a 3ª que já venceram e o cliente não pagou. A 1ª só conta se não foi paga ao vendedor (sem pagamento ou "PGTO RETIDO" na Pgtos 150%). Os valores são os da comissão na planilha (valor do contrato na venda), não a mensalidade atual da Hapvida.
+                <b>Comissão perdida</b>: a comissão que o vendedor deixa de receber nas parcelas até a 3ª que já venceram e o cliente não pagou. A 1ª só conta se não foi paga ao vendedor (sem pagamento ou "PGTO RETIDO" na Pgtos 150%). O valor é o % do vendedor sobre a parcela mostrada na tela (ex.: parcela de R$ 1.000, vendedor 50%, faltaram a 2ª e a 3ª = R$ 1.000).
                 Individual: pelo % de cada contrato na Pgtos 150% ("50%" = 50% nas 3 primeiras; "100%" = só a 1ª). Contrato que não está na planilha: Fortaleza (Matriz, VH Amels, Conceito e VH Conceito), Ribeirão Preto e Minas Gerais 50% nas 3 primeiras; as outras praças, 100% só da 1ª.
                 Individual SP: 100% só da 1ª (adesão). PIM SP: 50% nas 3 primeiras e na 8ª (a 1ª é paga na adesão), exceto vendedores 100% (na NDI SP aparece "PAGO" em vez de "PAGO 50%"), que recebem só a 1ª.
                 PIM fora de SP: 100% só da 1ª, que é paga na adesão, então não há comissão perdida.
