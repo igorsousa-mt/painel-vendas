@@ -147,7 +147,8 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
     const c = base === "ne" ? p150.get(r.codigo) : undefined;
     const emAberto = faltam.reduce((a, n) => a + r.valor * (regraTab[n] ?? 1), 0);
     // comissão perdida: 1ª, 2ª e 3ª parcelas já vencidas que o cliente não pagou, pela regra do vendedor
-    const perdidas = [1, 2, 3].filter((n) => vence(n) <= ref && estado(n) === "aberta");
+    // (no PIM SP o vendedor de 50% também recebe 50% da 8ª)
+    const perdidas = (base === "pim" ? [1, 2, 3, 8] : [1, 2, 3]).filter((n) => vence(n) <= ref && estado(n) === "aberta");
     let perdaVend = 0;
     if (perdidas.length) {
       if (base === "ne") {
@@ -159,14 +160,12 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
         // Individual SP: 100% só da 1ª (adesão)
         if (perdidas.includes(1)) perdaVend += r.valor;
       } else if (base === "pim") {
-        // PIM SP: 50% nas 3 primeiras (a 1ª é paga na adesão); vendedor que é 100% ("PAGO" sem % na NDI SP) recebe só a 1ª
+        // PIM SP: 50% nas 3 primeiras e na 8ª (a 1ª é paga na adesão); vendedor que é 100% ("PAGO" sem % na NDI SP) recebe só a 1ª
         const rg = rPim.cli.get(r.codigo.slice(0, 5)) || rPim.ven.get(nomeV(d.vendedor))?.r;
         const p23 = rg && rg.p1 >= 1 ? rg.p23 : 0.5;
         for (const n of perdidas) if (n > 1) perdaVend += r.valor * p23;
-      } else {
-        // PIM fora de SP: 50% na 2ª e 3ª
-        for (const n of perdidas) if (n > 1) perdaVend += r.valor * 0.5;
       }
+      // PIM fora de SP: 100% só da 1ª, que é paga na adesão — não há perda
     }
     const travada = base === "ne" ? faltam.filter((n) => n === 2 || n === 3).reduce((a, n) => a + (c ? (n === 2 ? c.v2 : c.v3) : r.valor * 0.5), 0) : 0;
     out.push({
