@@ -88,7 +88,7 @@ async function csvDoMes(form, extra, mes) {
   });
 }
 
-const COD_ST = { LIQUIDADO: "L", "LIQUIDADO N/COB": "N", "ENVIADO COBRANCA": "E", "EM ABERTO/COBRANCA": "A", CANCELADO: "C" };
+const COD_ST = { LIQUIDADO: "L", "LIQUIDADO N/COB": "N", "ENVIADO COBRANCA": "E", "EM ABERTO/COBRANCA": "A", "EM ABERTO": "A", CANCELADO: "C" };
 const stCod = (s) => COD_ST[String(s || "").trim().toUpperCase()] || (s ? "X" : "");
 const estranhos = new Map();
 const PAGO = new Set(["L", "N"]);
@@ -105,19 +105,20 @@ async function coletarPraca(codigo, senha, meses, sondar) {
   for (const mes of meses) tarefas.push({ tipo: "IND", mes }, { tipo: "PIM", mes });
   const linhas = { IND: [], PIM: [] };
   const conta = [];
-  const uma = async ({ tipo, mes }) => {
+  const porTarefa = new Map();
+  const uma = async ({ tipo, mes }, forms = { fInd, fEmp }) => {
     const t0 = Date.now();
     const rows =
       tipo === "IND"
-        ? await csvDoMes(fInd, { pTipoVend: "%" }, mes)
-        : await csvDoMes(fEmp, { pcanal: "1", pTipoEmp: "%", pTipoVend: "P" }, mes);
+        ? await csvDoMes(forms.fInd, { pTipoVend: "%" }, mes)
+        : await csvDoMes(forms.fEmp, { pcanal: "1", pTipoEmp: "%", pTipoVend: "P" }, mes);
     // confere se veio o mês e a praça pedidos (vários relatórios saem ao mesmo tempo na mesma sessão)
     for (const r of rows) {
       const venc = iso(tipo === "IND" ? r["VENCIMENTO"] : r["DT_VENCIMENTO"]);
       if (venc && venc.slice(0, 7) !== mes) throw new Error(`${tipo} ${mes}: veio vencimento ${venc}`);
       if (tipo === "IND" && r["COD. CONSS"] && semZero(r["COD. CONSS"]) !== semZero(codigo)) throw new Error(`${tipo} ${mes}: veio a praça ${r["COD. CONSS"]}`);
     }
-    for (const r of rows) linhas[tipo].push({ ...r, __mes: mes });
+    porTarefa.set(tipo + mes, rows.map((r) => ({ ...r, __mes: mes })));
     conta.push(`${tipo} ${mes}: ${rows.length} (${Math.round((Date.now() - t0) / 1000)}s)`);
     if (sondar && rows[0]) console.log(`[amostra ${codigo} ${tipo} ${mes}] ` + Object.keys(rows[0]).join(" | "));
   };
@@ -141,6 +142,19 @@ async function coletarPraca(codigo, senha, meses, sondar) {
     }),
   );
   if (falha) throw falha;
+  // mês que voltou vazio quando os outros meses têm linhas: pede de novo numa sessão nova (às vezes o portal devolve vazio)
+  const vazios = tarefas.filter((t) => !porTarefa.get(t.tipo + t.mes)?.length && tarefas.some((o) => o.tipo === t.tipo && porTarefa.get(o.tipo + o.mes)?.length));
+  if (vazios.length) {
+    const s2 = await login(codigo, senha);
+    const forms2 = { fInd: await formulario(s2, "AdmRelVencIndividual"), fEmp: await formulario(s2, "AdmRelVencEmpresa") };
+    for (const t of vazios) {
+      const antes = conta.length;
+      await uma(t, forms2);
+      if (porTarefa.get(t.tipo + t.mes)?.length) console.log(`   ${codigo}: ${t.tipo} ${t.mes} veio vazio e, pedindo de novo, veio com ${porTarefa.get(t.tipo + t.mes).length} linhas`);
+      conta.splice(antes, 1);
+    }
+  }
+  for (const t of tarefas) linhas[t.tipo].push(...(porTarefa.get(t.tipo + t.mes) || []));
   if (sondar) console.log(`   ${codigo}: ${conta.sort().join(" · ")}`);
   return linhas;
 }
