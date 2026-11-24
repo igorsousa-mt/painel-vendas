@@ -60,7 +60,9 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
   const sessao = await exigirTela("estornos");
   const sp = await searchParams;
   const dados = await getDados();
-  const meus = visiveis(dados.lancamentos, sessao);
+  // gerente de cobrança vê os estornos como o master (todas as equipes)
+  const comoMaster = sessao.perfil === "master" || sessao.perfil === "cobranca";
+  const meus = visiveis(dados.lancamentos, comoMaster ? { ...sessao, perfil: "master" } : sessao);
   const mesAtual = new Date().toISOString().slice(0, 7);
   const f = lerFiltros(sp, "12m");
   const s1 = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : sp[k]) || "";
@@ -69,7 +71,7 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
     ordem: (["valor", "qtd", "taxa", "nome"].includes(s1("ordem")) ? s1("ordem") : "valor") as Ordem,
     todos: s1("todos") === "1",
   };
-  const master = sessao.perfil === "master";
+  const master = comoMaster;
   const comOrigem = (l: Lancamento[]) => (x.origem.length ? l.filter((i) => x.origem.includes(i.fonte)) : l);
   const filtra = (ignorar: (keyof Filtros)[]) => comOrigem(aplicar(meus, f, ["status", "pagina", ...ignorar]));
 
