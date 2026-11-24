@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { exigirSessao, exigirTela } from "@/lib/auth";
 import { getDados, STATUS, FONTES, type StatusKey, type FonteKey, type Lancamento } from "@/lib/data";
-import { lerFiltros, visiveis, aplicar, resumir, ranking, mesesDisponiveis, montarLink, chavePraca, type Filtros } from "@/lib/consulta";
+import { lerFiltros, visiveis, aplicar, resumir, temStatus, ranking, mesesDisponiveis, montarLink, chavePraca, type Filtros } from "@/lib/consulta";
 import { rotuloPraca, ordemPraca } from "@/lib/pracas";
 import { brl, brlCurto, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
@@ -100,7 +100,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
 
   const semStatus = aplicar(meus, f, ["status", "pagina"]);
   const resumo = resumir(semStatus);
-  const lista = f.status.length ? semStatus.filter((l) => f.status.includes(l.status)) : semStatus;
+  const lista = f.status.length ? semStatus.filter((l) => f.status.some((s) => temStatus(l, s))) : semStatus;
   const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
   const pagina = Math.min(f.pagina, totalPaginas);
   const pageItems = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
@@ -294,8 +294,6 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                                   <span className="muted small">
                                     {b.codigo}
                                     {b.anterior ? ` · usuário anterior ${b.anterior}` : ""}
-                                    {b.base ? ` · base ${brl(b.base)}` : ""}
-                                    {b.repique ? " · sem comissão" : ""}
                                   </span>
                                 </li>
                               ))}
