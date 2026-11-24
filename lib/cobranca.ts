@@ -97,7 +97,7 @@ export type Confirmacao = {
   codVendedor: string;
   supervisor: string;
   filial: string;
-  parcela: 2 | 3 | 4;
+  parcela: 2 | 3 | 4 | 8; // 8ª: só PIM SP (comissão do vitalício que também vai ao vendedor), quando já paga
   valor: number;
   dataVenda: string;
   periodo: string; // quando a parcela do cliente entrou (texto da planilha)
@@ -183,6 +183,9 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
   const grupos = new Map<string, G>();
   const parcelasDe = new Map<string, Map<number, boolean>>(); // chave -> parcela -> paga
   const fora = new Set(["empresa", "repique", "cancelado", "estorno", "retido"]);
+  // parcelas que entram no pagamento ao vendedor: 2ª a 4ª; no PIM SP também a 8ª, só as já pagas
+  const entra = (origem: OrigemConf, l: Lancamento, n: number) =>
+    (n >= 2 && n <= 4) || (origem === "pim_sp" && n === 8 && l.status === "pago");
   const somar = (origem: OrigemConf, lista: Lancamento[]) => {
     for (const l of lista) {
       const n = parseInt(l.parcela, 10);
@@ -194,7 +197,7 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
       const pagou = (l.status === "pago" && (!l.dataPgto || jaPago(l.dataPgto))) || (l.status === "programado" && jaPago(l.dataPgto));
       const pm = parcelasDe.get(origem + chave) || parcelasDe.set(origem + chave, new Map()).get(origem + chave)!;
       pm.set(n, (pm.get(n) || false) || pagou);
-      if (n < 2 || n > 4) continue;
+      if (!entra(origem, l, n)) continue;
       const k = `${origem}|${chave}|${n}|${l.codVendedor}`;
       (grupos.get(k) || grupos.set(k, { origem, chave, n, ls: [] }).get(k)!).ls.push(l);
     }
@@ -218,7 +221,7 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
     const blocos = new Map<string, Lancamento[]>();
     for (const l of lista) {
       const n = parseInt(l.parcela, 10);
-      if (!(n >= 2 && n <= 4) || fora.has(l.status)) continue;
+      if (!entra(origem, l, n) || fora.has(l.status)) continue;
       // a X às vezes é lançada antes da data de pagamento: o bloco vale com ou sem data
       const c = String(l.contrato || "").trim().toUpperCase();
       const k = [l.codVendedor, l.dataPgto || "", origem === "pim_sp" ? c.slice(0, 5) : c.slice(0, 11), n].join("|");
@@ -253,7 +256,7 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
       codVendedor: l0.codVendedor,
       supervisor: l0.supervisor,
       filial: l0.filial,
-      parcela: g.n as 2 | 3 | 4,
+      parcela: g.n as 2 | 3 | 4 | 8,
       valor: g.ls.reduce((s, l) => s + (valorVend.get(l) ?? (l.valor || 0) * 0.5), 0),
       dataVenda: venc,
       periodo: "",
