@@ -9,8 +9,8 @@ export const ABA_VENC = "Hapvida Vencimentos";
 const ABA_META = "Hapvida Coleta";
 const CAB = ["Tipo", "Praça", "Filial", "Cod. vendedor", "Contrato / empresa", "Dt. cadastro", "Nome", "Fantasia", "Situação / classif.", "Vidas", "Valor", "Dia venc.", "Parcelas (n:status:pagamento)", "Último mês"];
 
-/** L = liquidado, N = liquidado n/cob (paga na adesão), E = enviado cobrança, A = em aberto/cobrança, C = cancelado */
-export type StParc = "L" | "N" | "E" | "A" | "C" | "X" | "";
+/** L = liquidado, N = liquidado n/cob (paga na adesão), P = liquidado parcial, E = enviado cobrança, A = em aberto/cobrança, C = cancelado */
+export type StParc = "L" | "N" | "P" | "E" | "A" | "C" | "X" | "";
 export type ParcVenc = { st: StParc; pg: string };
 export type RegVenc = {
   tipo: "IND" | "PIM";
@@ -27,7 +27,7 @@ export type RegVenc = {
 };
 export type ColetaVenc = { em: string; inicio: string; fim: string; pracas: { codigo: string; nome: string; ok: boolean; ind?: number; pim?: number; erro?: string }[] };
 
-export const pagou = (p?: ParcVenc) => !!p && (p.st === "L" || p.st === "N");
+export const pagou = (p?: ParcVenc) => !!p && (p.st === "L" || p.st === "N" || p.st === "P");
 
 const num = (s: string) => {
   const t = String(s || "").replace(/[R$\s]/g, "");
