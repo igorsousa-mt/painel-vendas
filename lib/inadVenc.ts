@@ -46,6 +46,37 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
   const porLogin = new Map<string, ContratoPim>();
   for (const c of f.pimNe) if (c.login) porLogin.set(c.login.toUpperCase(), c);
 
+  // Regra de comissão do vendedor em SP (planilha NDI SP, coluna STATUS DE PGTO da 2ª e 3ª parcela):
+  //   "PAGO 50%" = recebe 50% nas 3 primeiras; "EMPRESA" = recebe só a 1ª (100%), a 2ª e a 3ª ficam com a empresa.
+  //   Vale a do próprio cliente; se ele ainda não tem 2ª/3ª lançada, a mais recente do vendedor.
+  type Regra = { p1: number; p23: number };
+  const regraDe = (st: string): Regra | null => {
+    const t = st.trim().toUpperCase();
+    const m = t.match(/^PAGO\s*(\d+(?:[.,]\d+)?)\s*%/);
+    if (m) { const p = Number(m[1].replace(",", ".")) / 100; return { p1: p, p23: p }; }
+    if (t.startsWith("EMPRESA")) return { p1: 1, p23: 0 };
+    return null;
+  };
+  const nomeV = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
+  const regras = (ls: Lancamento[], tam: number) => {
+    const cli = new Map<string, Regra>();
+    const ven = new Map<string, { r: Regra; quando: string }>();
+    for (const l of ls) {
+      const n = parseInt(l.parcela, 10);
+      if (n !== 2 && n !== 3) continue;
+      const r = regraDe(l.statusTexto || "");
+      if (!r) continue;
+      const k = String(l.contrato || "").trim().toUpperCase().slice(0, tam);
+      if (k && !cli.has(k)) cli.set(k, r);
+      const v = nomeV(l.vendedor || "");
+      const quando = l.dataVenda || "";
+      if (v && (!ven.has(v) || quando > ven.get(v)!.quando)) ven.set(v, { r, quando });
+    }
+    return { cli, ven };
+  };
+  const rPim = regras(f.pimInfo, 5);
+  const rPer = regras(f.periciaInfo, 11);
+
   const dono = (r: RegVenc): Dono => {
     let cod = r.codVendedor;
     let nome = "";
@@ -101,6 +132,25 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
     if (r.tipo === "PIM" && !d.codVendedor && !d.vendedor) continue; // empresa sem vendedor nas planilhas (não dá para atribuir)
     const c = base === "ne" ? p150.get(r.codigo) : undefined;
     const emAberto = faltam.reduce((a, n) => a + r.valor * (regraTab[n] ?? 1), 0);
+    // comissão perdida: 1ª, 2ª e 3ª parcelas já vencidas que o cliente não pagou, pela regra do vendedor
+    const perdidas = [1, 2, 3].filter((n) => vence(n) <= ref && estado(n) === "aberta");
+    let perdaVend = 0;
+    if (perdidas.length) {
+      if (base === "ne") {
+        // Pgtos 150%: "50%" = 50% nas 3 primeiras (valores da 1ª, 2ª e 3ª da planilha); "100%" = só a 1ª
+        const cem = !!c && /^100/.test(c.pct.trim());
+        for (const n of perdidas) {
+          if (cem) perdaVend += n === 1 ? c!.v1 || r.valor : 0;
+          else perdaVend += (n === 1 ? c?.v1 : n === 2 ? c?.v2 : c?.v3) || r.valor * 0.5;
+        }
+      } else {
+        const sp = base === "pim" ? rPim : base === "pericia" ? rPer : null;
+        const k = base === "pim" ? r.codigo.slice(0, 5) : r.codigo.slice(0, 11);
+        const padrao: Regra = base === "pericia" ? { p1: 1, p23: 0 } : { p1: 0.5, p23: 0.5 };
+        const rg = (sp && (sp.cli.get(k) || sp.ven.get(nomeV(d.vendedor))?.r)) || padrao;
+        for (const n of perdidas) perdaVend += r.valor * (n === 1 ? rg.p1 : rg.p23);
+      }
+    }
     const travada = base === "ne" ? faltam.filter((n) => n === 2 || n === 3).reduce((a, n) => a + (c ? (n === 2 ? c.v2 : c.v3) : r.valor * 0.5), 0) : 0;
     out.push({
       id: `${base}|${r.codigo}|${r.praca}`,
@@ -122,6 +172,7 @@ export function inadVencimentos(regs: RegVenc[], f: FontesVend, ref: string, ate
       comissaoTravada: travada,
       regra: base === "pericia" ? (antiga ? "Até mar/26" : "A partir de abr/26") : c?.pct,
       mes: mv,
+      perdaVend,
     });
   }
   return out;
