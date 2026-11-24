@@ -23,6 +23,7 @@ export type Contrato150 = {
   // comissão do vendedor na 2ª e 3ª (só quem é 50%) e quando foi/será paga
   v2: number; v3: number;
   v1?: number; // comissão do vendedor na 1ª (coluna "1ª PARCELA")
+  obs1?: string; // OBS da 1ª (ex.: "PGTO RETIDO")
   d2: string; d3: string;
   s2: boolean; s3: boolean; // Status 2ª / 3ª = Realizada
 };
@@ -45,7 +46,7 @@ export function montarContrato150(g: G, parseNum: (s: string) => number, parseDa
     dt1: parseData(g("DT. PGTO 1ª")),
     e2: !!g("2ª PARCELA"), e3: !!g("3ª PARCELA"), e4: !!g("4ª PARCELA"),
     per2: g("PERIODO 2"), per3: g("PERIODO 3"), per4: g("PERIODO 4"),
-    v2: Math.abs(parseNum(g("VALOR 2"))), v3: Math.abs(parseNum(g("VALOR 3"))), v1: Math.abs(parseNum(g("1ª PARCELA"))),
+    v2: Math.abs(parseNum(g("VALOR 2"))), v3: Math.abs(parseNum(g("VALOR 3"))), v1: Math.abs(parseNum(g("1ª PARCELA"))), obs1: g("OBS"),
     d2: parseData(g("DT. PGTO 2ª")), d3: parseData(g("DT. PGTO 3ª")),
     s2: norm(g("Status 2ª")) === "REALIZADA", s3: norm(g("Status 3ª")) === "REALIZADA",
   };
