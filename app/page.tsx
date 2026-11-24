@@ -280,6 +280,28 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                           {l.cpf ? ` · ${mascararCpf(l.cpf)}` : ""}
                           {l.repique ? " · repique" : ""}
                         </div>
+                        {l.beneficiarios && l.beneficiarios.length > 1 && (
+                          <details className="benef">
+                            <summary>
+                              Mais informações · {l.beneficiarios.length} beneficiárias
+                              {` (${l.beneficiarios.filter((b) => b.repique).length} repique)`}
+                            </summary>
+                            <ul>
+                              {l.beneficiarios.map((b) => (
+                                <li key={b.codigo}>
+                                  <span className={b.repique ? "tag rep" : "tag tit"}>{b.repique ? "Repique" : "Titular"}</span>
+                                  <b>{titulo(b.nome)}</b>
+                                  <span className="muted small">
+                                    {b.codigo}
+                                    {b.anterior ? ` · usuário anterior ${b.anterior}` : ""}
+                                    {b.base ? ` · base ${brl(b.base)}` : ""}
+                                    {b.repique ? " · sem comissão" : ""}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
                       </td>
                       <td data-r="Vendedor">
                         {titulo(l.vendedor)}
