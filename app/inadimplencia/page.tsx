@@ -8,7 +8,7 @@ import { inadVencimentos, baseDoReg, VENC_DESDE } from "@/lib/inadVenc";
 import { daEquipe, filtrarPeriodo, multi, um, montarLink } from "@/lib/consulta";
 import {
   inadNe, inadPimNe, inadPim, inadPericia, inadVitalicio, mesReferencia, somaMes, hoje,
-  SITUACAO, BASES, type Situacao, type BaseInad, type ItemInad,
+  SITUACAO, BASES, type Situacao, type BaseInad, type ItemInad, type Contrato150,
 } from "@/lib/cobranca";
 import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
 import Topo from "@/components/Topo";
@@ -24,7 +24,7 @@ const corPct = (v: number) => (v >= 0.25 ? "var(--vermelho)" : v >= 0.12 ? "var(
 
 // cálculo pesado: guarda por base de dados (troca a cada atualização das planilhas)
 // itens3: a mesma conta só até a 3ª parcela (visão de supervisor e vendedor); perd3: comissão perdida de cada item (até a 3ª), para todos
-let memo: { ref: unknown; ref2: unknown; ref3: unknown; ref4: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>>; itens3?: Partial<Record<BaseInad, ItemInad[]>>; perd3?: Map<string, number> } | null = null;
+let memo: { ref: unknown; ref2: unknown; ref3: unknown; ref4: unknown; mes: string; itens: Partial<Record<BaseInad, ItemInad[]>>; itens3?: Partial<Record<BaseInad, ItemInad[]>>; perd3?: Map<string, number>; pctVend?: Map<string, number>; p150?: Map<string, Contrato150> } | null = null;
 
 function Selo({ s }: { s: Situacao }) {
   const st = SITUACAO[s];
@@ -164,9 +164,41 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const emAberto = por.inadimplente.aberto + por.atencao.aberto;
   const so1 = doFiltro.filter((i) => i.situacao === "inadimplente" && i.ultima === 1).length;
   const travada = doFiltro.reduce((a, i) => a + i.comissaoTravada, 0);
-  // comissão perdida: o vendedor recebe 50% até a 3ª parcela (no master/gerente/cobrança, pela conta até a 3ª do mesmo cliente)
-  const perd3 = memo.perd3!;
-  const perdida = (i: ItemInad) => (restrito ? i.emAberto * 0.5 : perd3.get(i.id) || 0);
+  // comissão perdida: o que o vendedor deixa de receber na 2ª e 3ª parcela que não entraram, pelo % de cada contrato
+  //   Individual: pela Pgtos 150% (quem é 100% já recebeu tudo na 1ª e não perde nada; quem é 50% perde o VALOR 2 / VALOR 3)
+  //   PIM SP e Individual SP: pelo % que o vendedor recebe nas parcelas pagas do cliente (coluna STATUS DE PGTO, ex. "PAGO 50%")
+  //   PIM fora de SP: 50% da mensalidade
+  if (!memo.pctVend) {
+    const pct = new Map<string, number>();
+    for (const [ls, tam, pre] of [[dados.pimInfo, 5, "pim|"], [dados.periciaInfo, 11, "per|"]] as const)
+      for (const l of ls) {
+        const m = (l.statusTexto || "").match(/PAGO\s*(\d+(?:[.,]\d+)?)\s*%/i);
+        const k = pre + String(l.contrato || "").trim().toUpperCase().slice(0, tam);
+        if (m && !pct.has(k)) pct.set(k, Number(m[1].replace(",", ".")) / 100);
+      }
+    memo.pctVend = pct;
+    memo.p150 = new Map(dados.contratos150.map((c) => [c.contrato.trim().toUpperCase(), c]));
+  }
+  const pctVend = memo.pctVend!;
+  const p150 = memo.p150!;
+  const perdas = new Map<string, number>();
+  const perdida = (i: ItemInad) => {
+    const ja = perdas.get(i.id);
+    if (ja !== undefined) return ja;
+    const ns = (i.faltando.match(/\d+/g) || []).map(Number).filter((n) => n === 2 || n === 3);
+    let v = 0;
+    if (ns.length) {
+      if (i.base === "ne") {
+        const c = p150.get(i.codigo.toUpperCase());
+        if (!c || !/^100/.test(c.pct.trim())) for (const n of ns) v += (n === 2 ? c?.v2 : c?.v3) || i.valorParcela * 0.5;
+      } else if (i.base === "pim" || i.base === "pericia") {
+        const k = i.base === "pim" ? "pim|" + i.codigo.toUpperCase().slice(0, 5) : "per|" + i.codigo.toUpperCase().slice(0, 11);
+        v = ns.length * i.valorParcela * (pctVend.get(k) ?? 0.5);
+      } else v = ns.length * i.valorParcela * 0.5;
+    }
+    perdas.set(i.id, v);
+    return v;
+  };
   const perdidaTotal = doFiltro.reduce((a, i) => a + perdida(i), 0);
 
   // lista: sem filtro de situação, mostra só inadimplentes e atenção
@@ -244,7 +276,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             <div className="card kpi">
               <div className="rot">Comissão perdida</div>
               <div className="val num" style={{ color: perdidaTotal ? "var(--vermelho)" : undefined }}>{brlCurto(perdidaTotal)}</div>
-              <div className="sub">{eVend ? "sua comissão (50%) nas parcelas que não entraram, até a 3ª" : "comissão dos vendedores (50%) nas parcelas que não entraram, até a 3ª"}</div>
+              <div className="sub">{eVend ? "sua comissão na 2ª e 3ª parcela que não entraram" : "comissão dos vendedores na 2ª e 3ª parcela que não entraram"}</div>
             </div>
           )}
           <div className="card kpi">
@@ -443,7 +475,9 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
             )}
             {!vit && (
               <li>
-                <b>Comissão perdida</b>: 50% do valor em aberto de cada cliente até a 3ª parcela — o vendedor recebe 50% até a 3ª{restrito ? "; a 4ª não entra nesta tela" : ", então a 4ª não conta aqui"}.
+                <b>Comissão perdida</b>: o que o vendedor deixa de receber na 2ª e 3ª parcela que não entraram (a 4ª não conta, o vendedor recebe até a 3ª).
+                No Individual, pelo % de cada contrato na Pgtos 150%: quem recebe 100% na 1ª não perde nada; quem recebe 50% perde o valor da 2ª/3ª da planilha (ou 50% da mensalidade, se ainda não estiver lá).
+                No PIM SP e no Individual SP, pelo % que o vendedor recebe nas parcelas pagas do mesmo cliente (ex. "PAGO 50%"), ou 50% se não houver nenhuma. No PIM fora de SP, 50% da mensalidade.
               </li>
             )}
             {vit && (
