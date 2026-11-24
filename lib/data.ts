@@ -704,13 +704,15 @@ function montarContratos150(p150: string[][]): Contrato150[] {
 }
 
 // ---- fotografia no Vercel Blob (servidor novo abre rápido, sem ler todas as planilhas) ----
+/** Troque a versão quando mudar o formato dos lançamentos, para um servidor novo não abrir com a fotografia antiga. */
+const SNAP_DADOS = "dados-v2";
 type SnapDados = { lancamentos: Lancamento[]; pimInfo: Lancamento[]; periciaInfo?: Lancamento[]; contratos150?: Contrato150[]; atualizadoEm: string };
 let iniciando: Promise<void> | null = null;
 async function iniciarDoSnapshot() {
   if (cache || isDemo) return;
   if (!iniciando)
     iniciando = (async () => {
-      const s = await lerSnapshot<SnapDados>("dados");
+      const s = await lerSnapshot<SnapDados>(SNAP_DADOS);
       if (s?.lancamentos?.length && !cache) cache = { lancamentos: s.lancamentos, pimInfo: s.pimInfo || [], periciaInfo: s.periciaInfo || [], contratos150: s.contratos150 || [], atualizadoEm: new Date(s.atualizadoEm), erros: [] };
     })().finally(() => (iniciando = null));
   await iniciando;
@@ -718,7 +720,7 @@ async function iniciarDoSnapshot() {
 /** Grava a fotografia dos dados atuais (usada pela atualização automática). */
 export async function salvarSnapshotDados() {
   if (cache && !cache.erros.length && cache.lancamentos.length)
-    await salvarSnapshot("dados", { lancamentos: cache.lancamentos, pimInfo: cache.pimInfo, periciaInfo: cache.periciaInfo, contratos150: cache.contratos150, atualizadoEm: cache.atualizadoEm.toISOString() } satisfies SnapDados);
+    await salvarSnapshot(SNAP_DADOS, { lancamentos: cache.lancamentos, pimInfo: cache.pimInfo, periciaInfo: cache.periciaInfo, contratos150: cache.contratos150, atualizadoEm: cache.atualizadoEm.toISOString() } satisfies SnapDados);
 }
 
 export async function getDados(forcar = false): Promise<Cache> {
