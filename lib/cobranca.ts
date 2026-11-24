@@ -275,13 +275,12 @@ export function montarConfirmacoesSp(pimInfo: Lancamento[], periciaInfo: Lancame
 
 // ======================= inadimplência =======================
 
-export type Situacao = "inadimplente" | "atencao" | "em_dia" | "completo" | "cancelado";
+export type Situacao = "inadimplente" | "atencao" | "em_dia" | "completo";
 export const SITUACAO: Record<Situacao, { label: string; cor: string; ajuda: string }> = {
   inadimplente: { label: "Inadimplente", cor: "vermelho", ajuda: "Parcela da regra que venceu até o mês anterior ao de referência e não entrou" },
   atencao: { label: "Atenção", cor: "amarelo", ajuda: "Falta só a parcela do mês de referência (pode ser atraso de lançamento)" },
   em_dia: { label: "Em dia", cor: "azul", ajuda: "Todas as parcelas vencidas entraram" },
   completo: { label: "Completo", cor: "verde", ajuda: "Pagou todas as parcelas da regra" },
-  cancelado: { label: "Cancelado", cor: "cinza", ajuda: "Contrato cancelado na Hapvida antes de pagar todas as parcelas da regra (não entra na taxa de inadimplência)" },
 };
 
 export type BaseInad = "ne" | "pim_ne" | "pim" | "pericia" | "vitalicio";
