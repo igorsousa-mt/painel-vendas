@@ -1,0 +1,36 @@
+name: Hapvida - vencimentos
+
+on:
+  workflow_dispatch:
+    inputs:
+      completo:
+        description: "Buscar desde jan/2025 (demora mais). Sem marcar: só os últimos 8 meses"
+        type: boolean
+        default: false
+      sondar:
+        description: "Só testar (mostra o tamanho dos relatórios de 2 meses, não grava)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: hapvida-vencimentos
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: scripts/hapvida
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node vencimentos.mjs
+        env:
+          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          VENC_COMPLETO: ${{ inputs.completo && '1' || '' }}
+          SONDAR: ${{ inputs.sondar && '1' || '' }}
