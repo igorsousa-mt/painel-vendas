@@ -7,6 +7,10 @@ on:
         description: "Buscar desde jan/2025 (demora mais). Sem marcar: só os últimos 8 meses"
         type: boolean
         default: false
+      pracas:
+        description: "Só estas praças (códigos separados por vírgula). Vazio: todas"
+        type: string
+        default: ""
       sondar:
         description: "Só testar (mostra o tamanho dos relatórios de 2 meses, não grava)"
         type: boolean
@@ -34,3 +38,4 @@ jobs:
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
           VENC_COMPLETO: ${{ inputs.completo && '1' || '' }}
           SONDAR: ${{ inputs.sondar && '1' || '' }}
+          VENC_PRACAS: ${{ inputs.pracas }}
