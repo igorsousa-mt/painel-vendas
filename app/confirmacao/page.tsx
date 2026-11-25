@@ -306,10 +306,19 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
         <div className="card card-pad" style={{ marginTop: 16 }}>
           <h3 style={{ margin: "0 0 6px" }}>Como funciona</h3>
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-            <li>Quem vende com <b>50%</b> recebe metade da 1ª parcela na venda e mais 50% na 2ª e na 3ª, quando a parcela do cliente entra.</li>
-            <li><b>Pago</b>: comissão já paga ao vendedor. <b>Programado</b>: a parcela do cliente entrou e o pagamento já tem data. <b>A programar</b>: entrou, mas ainda sem data.</li>
-            <li><b>Aguardando cliente</b>: a parcela ainda não entrou, mas está no prazo. <b>Não entrou</b>: deveria ter entrado até {mesBR(somaMes(mesReferencia(), -1))} e não entrou (veja a tela de Inadimplência).</li>
-            <li>Contratos com venda a partir de jan/2024.</li>
+            <li><b>Pago</b>: a comissão já foi paga ao vendedor.</li>
+            <li><b>Programado</b>: o cliente pagou a parcela e o pagamento da comissão já tem data.</li>
+            <li><b>A programar</b>: o cliente pagou a parcela, mas o pagamento da comissão ainda não tem data.</li>
+            <li><b>Aguardando cliente</b>: a parcela do cliente ainda não foi paga, mas está no prazo.</li>
+            <li><b>Não entrou</b>: a parcela do cliente deveria ter sido paga até {mesBR(somaMes(mesReferencia(), -1))} e não foi (veja a tela de Inadimplência).</li>
+            <li>
+              <b>Data</b>: dia da venda. <b>Origem</b>: de qual parcela do cliente é a comissão. <b>Comissão</b>: valor que o vendedor recebe por essa parcela e o % dele.
+              <b> Parcelas</b>: quais parcelas o cliente já pagou. <b>Pagamento</b>: dia em que a comissão foi paga, ou a data prevista; se o cliente ainda não pagou, o mês em que a parcela deveria entrar.
+            </li>
+            <li>
+              No resumo por {mostrarSup ? "supervisor e vendedor" : "vendedor"}: <b>Parcelas</b> é a quantidade de parcelas, <b>Comissão</b> o total, <b>Pago</b> e <b>Programado</b> quanto já foi pago ou tem data,
+              e <b>Não entrou</b> quantas parcelas o cliente não pagou.
+            </li>
           </ul>
         </div>
 
