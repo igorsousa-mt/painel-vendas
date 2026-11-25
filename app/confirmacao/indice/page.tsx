@@ -396,12 +396,12 @@ export default async function IndiceConfirmacao({ searchParams }: { searchParams
         <div className="card card-pad" style={{ marginTop: 16 }}>
           <h3 style={{ margin: "0 0 6px" }}>Como funciona</h3>
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-            <li>Os números vêm do portal da Hapvida, de todas as praças (individual e PIM), e são atualizados às 9h e às 17h, logo depois do sistema da Hapvida.</li>
+            <li><b>Vendidas</b>: vidas vendidas que deveriam pagar a parcela nesta competência. <b>Confirmadas</b>: dessas, as que pagaram. <b>Sem confirmar</b>: as que ainda não pagaram.</li>
             <li>
-              <b>% de confirmação</b> = vidas confirmadas ÷ vidas vendidas. Na competência de um mês, a 2ª parcela é das vendas de 2 meses antes, a 3ª de 3 meses antes e a 4ª de 4 meses antes.
+              <b>% de confirmação</b> = confirmadas ÷ vendidas. Na competência de um mês, a 2ª parcela é das vendas de 2 meses antes, a 3ª de 3 meses antes e a 4ª de 4 meses antes.
             </li>
-            {temMeta && <li><b>Faltam</b>: quantas vidas ainda precisam confirmar para chegar à meta do supervisor.</li>}
-            <li>Nos filtros dá para marcar várias opções (por exemplo, duas competências ou três praças); sem nada marcado, entram todas.</li>
+            <li><b>2ª · vidas</b> (e 3ª, 4ª): vidas confirmadas / vidas vendidas naquela parcela. <b>2ª · %</b>: o % de confirmação dela.</li>
+            {temMeta && <li><b>Faltam</b>: quantas vidas ainda precisam confirmar para chegar à meta do supervisor. <b>Meta ✓</b>: meta batida.</li>}
           </ul>
         </div>
 
