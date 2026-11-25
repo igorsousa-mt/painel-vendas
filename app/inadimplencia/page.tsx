@@ -421,7 +421,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
                       {!eVend && <td className="r num" data-r="Parcela">{brl(i.valorParcela)}</td>}
                       {!eVend && <td className="r num" data-r="Em aberto">{brl(i.emAberto)}</td>}
                       <td data-r="Situação"><Selo s={i.situacao} /></td>
-                      {!vit && <td className="r num" data-r="Comissão perdida">{perdida(i) ? brl(perdida(i)) : "—"}</td>}
+                      {!vit && <td className="r num" data-r="Comissão perdida">{brl(perdida(i))}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -442,55 +442,27 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
         <div className="card card-pad" style={{ marginTop: 16 }}>
           <h3 style={{ margin: "0 0 6px" }}>Como foi calculado</h3>
           <ul className="small muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-            {comVenc.size > 0 && (
-              <li>
-                <b>Fonte</b>: Relatórios de Vencimento da Hapvida (Individual e Empresa), de todas as praças, atualizados todo dia
-                {venc.coleta?.em ? ` (último: ${new Date(venc.coleta.em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })})` : ""}. Para quem entrou a partir de {mesBR(VENC_DESDE)},
-                cada parcela vem com o status da própria Hapvida (liquidada ou em aberto). Vendedor e supervisor pelo código do vendedor na base de produção.
-              </li>
+            {!vit && (
+              <>
+                <li><b>Inadimplente</b>: o cliente não pagou uma parcela que venceu até {mesBR(somaMes(ref, -1))}.</li>
+                <li><b>Atenção</b>: falta só a parcela de {mesBR(ref)}, que pode ser apenas atraso.</li>
+                <li><b>Em dia</b>: o cliente pagou todas as parcelas que já venceram.</li>
+                <li><b>Completo</b>: o cliente pagou todas as parcelas até a {restrito ? "3ª" : "4ª"}.</li>
+              </>
             )}
-            <li>
-              <b>Referência</b>: {mesBR(ref)}, o último mês fechado. A parcela de cada mês vence um mês depois da anterior (a 2ª no mês seguinte à entrada, e assim por diante).
-              <b> Inadimplente</b>: uma parcela que venceu até {mesBR(somaMes(ref, -1))} não entrou. <b>Atenção</b>: falta só a de {mesBR(ref)}, que pode ser atraso de lançamento.
-              A taxa usa só quem entrou até {mesBR(somaMes(ref, -2))}.
-            </li>
-            {tem("ne") && (
+            <li><b>Entrada</b>: mês da venda. <b>Última parcela</b>: a última parcela que o cliente pagou e o mês do pagamento. <b>Faltando</b>: parcelas que já venceram e não foram pagas.</li>
+            {!eVend && (
               <li>
-                <b>Individual</b>: cada contrato vendido a partir de jan/2024. Olha a {restrito ? "2ª e 3ª" : "2ª, 3ª e 4ª"} parcela do cliente.
-                <b> Em aberto</b>: mensalidade × parcelas que não entraram. <b>Comissão travada</b>: 2ª/3ª do vendedor de 50% que não sai enquanto a parcela não entrar.
-              </li>
-            )}
-            {tem("pim_ne") && (
-              <li>
-                <b>PIM Fortaleza</b> (planilha COBRANÇAS PIM, separada do SP): cada empresa, pela coluna Ano/Mês. Olha a {restrito ? "2ª e 3ª parcela do cliente (Segunda e Terceira = PG)" : "2ª, 3ª e 4ª parcela do cliente (Segunda, Terceira e Quarta = PG)"}, como no Individual.
-                <b> Em aberto</b>: mensalidade × parcelas que não entraram. Empresas canceladas ficam de fora.
-              </li>
-            )}
-            {tem("pim") && (
-              <li>
-                <b>PIM SP</b>: cada empresa. Regra: 1ª, 2ª e 3ª 100%{restrito ? "" : ", 4ª 50%"}. Inadimplente quando parou antes da {restrito ? "3ª" : "4ª"} e não entrou nada em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}.
-                <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou. Empresas sem a 1ª (sem adesão) ficam de fora.
-              </li>
-            )}
-            {tem("pericia") && (
-              <li>
-                <b>Individual SP</b>: cada cliente. Até mar/26: 1ª e 2ª 100%, 6ª e 13ª 50%. A partir de abr/26: 1ª, 2ª e 3ª 100%; da 4ª em diante é vitalício e não entra.{restrito ? " Aqui conta só até a 3ª parcela." : ""}
-                <b> Deixou de receber</b>: valor médio da parcela × % da regra, para cada parcela que faltou.
+                <b>{base === "ne" || base === "pim_ne" ? "Mensalidade" : "Parcela"}</b>: valor da parcela do cliente. <b>{colAberto}</b>: {vit ? "o que deixa de entrar por mês." : "soma das parcelas que o cliente não pagou."}
               </li>
             )}
             {!vit && (
               <li>
-                <b>Comissão perdida</b>: a comissão que o vendedor deixa de receber nas parcelas até a 3ª que já venceram e o cliente não pagou. A 1ª só conta se não foi paga ao vendedor (sem pagamento ou "PGTO RETIDO" na Pgtos 150%). O valor é o % do vendedor sobre a parcela mostrada na tela (ex.: parcela de R$ 1.000, vendedor 50%, faltaram a 2ª e a 3ª = R$ 1.000).
-                Individual: pelo % de cada contrato na Pgtos 150% ("50%" = 50% nas 3 primeiras; "100%" = só a 1ª). Contrato que não está na planilha: Fortaleza (Matriz, VH Amels, Conceito e VH Conceito), Ribeirão Preto e Minas Gerais 50% nas 3 primeiras; as outras praças, 100% só da 1ª.
-                Individual SP: 100% só da 1ª (adesão). PIM SP: 50% nas 3 primeiras e na 8ª (a 1ª é paga na adesão), exceto vendedores 100% (na NDI SP aparece "PAGO" em vez de "PAGO 50%"), que recebem só a 1ª.
-                PIM fora de SP: 100% só da 1ª, que é paga na adesão, então não há comissão perdida.
+                <b>Comissão perdida</b>: a comissão que o vendedor deixou de receber por causa das parcelas que o cliente não pagou (até a 3ª). Fica R$ 0,00 quando o vendedor não perdeu nada — por exemplo, quando ele recebe só a 1ª parcela e ela já foi paga.
               </li>
             )}
-            {vit && (
-              <li>
-                <b>Vitalício PIM</b> (só master): empresas que pagaram as 4 parcelas e já deveriam estar no vitalício, mas não têm vitalício lançado em {mesBR(somaMes(ref, -1))} nem em {mesBR(ref)}. Perdido por mês: 4% da parcela.
-              </li>
-            )}
+            {!vit && <li><b>Taxa de inadimplência</b>: inadimplentes ÷ clientes que entraram até {mesBR(somaMes(ref, -2))}.</li>}
+            {vit && <li><b>Vitalício PIM</b>: empresas que pagaram as 4 parcelas mas ainda não têm o vitalício lançado.</li>}
           </ul>
         </div>
 
