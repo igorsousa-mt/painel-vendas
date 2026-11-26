@@ -164,6 +164,32 @@ async function lerBloqueio(forcar = false): Promise<CacheBloq> {
   return bloq!;
 }
 
+// ---------- CPFs liberados à mão (aba "Liberar CPF" do Acessos Painel) ----------
+// Vendedor fora da aba Vendedores ou sem venda recente que deve entrar mesmo assim.
+// A = CPF, B = nome completo (como aparece nas vendas), C = códigos de vendedor (separados por vírgula), D = motivo.
+const ABA_LIBERAR = "Liberar CPF";
+type CacheLib = { porCpf: Map<string, { nome: string; codigos: string[] }>; em: number };
+let lib: CacheLib | null = null;
+
+async function lerLiberados(forcar = false): Promise<CacheLib> {
+  if (!forcar && lib && Date.now() - lib.em < 5 * 60_000) return lib;
+  try {
+    const [rows] = await batchGet(config.acessosSheetId, [`'${ABA_LIBERAR}'!A2:C`]);
+    const porCpf = new Map<string, { nome: string; codigos: string[] }>();
+    for (const r of rows) {
+      const c = soCpf(r[0]);
+      const nome = String(r[1] || "").trim();
+      if (!c || !nome) continue;
+      porCpf.set(c, { nome, codigos: String(r[2] || "").split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean) });
+    }
+    lib = { porCpf, em: Date.now() };
+  } catch {
+    // aba ainda não existe
+    lib = { porCpf: new Map(), em: Date.now() };
+  }
+  return lib;
+}
+
 async function bloqueado(cpf: string, v: Vendedor, forcar: boolean) {
   const b = await lerBloqueio(forcar);
   if (b.cpfs.has(cpf)) return true;
@@ -177,10 +203,17 @@ export async function acharVendedor(login: string, forcar = false): Promise<Aces
   if (!cpf) return null;
   const cad = await cadastro();
   const rec = await vendeuRecente();
-  const v = cad.porCpf.get(cpf) || (await pelaNibo(cpf, cad, rec));
+  const l = (await lerLiberados(forcar)).porCpf.get(cpf);
+  let v = cad.porCpf.get(cpf) || null;
+  if (l) {
+    // liberado à mão: junta os códigos e o nome da aba "Liberar CPF" e entra mesmo sem venda recente
+    const base = v || { cpf, nome: l.nome, codigos: [], nomes: [] };
+    v = { ...base, codigos: [...new Set([...base.codigos, ...l.codigos])], nomes: [...new Set([...base.nomes, norm(l.nome)])] };
+  }
+  if (!v) v = await pelaNibo(cpf, cad, rec);
   if (!v) return null;
   if (await bloqueado(cpf, v, forcar)) return null;
-  const ativo = v.codigos.some((c) => rec.codigos.has(c)) || v.nomes.some((n) => rec.nomes.has(n));
+  const ativo = !!l || v.codigos.some((c) => rec.codigos.has(c)) || v.nomes.some((n) => rec.nomes.has(n));
   const s = (await lerSenhas(forcar)).porCpf.get(cpf);
   return { ...v, ativo, senhaHash: s?.hash || HASH_PADRAO, trocarSenha: !s };
 }
