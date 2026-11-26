@@ -60,26 +60,50 @@ async function login(codigo, senha) {
   const p = (k) => (fonte.match(new RegExp(`${k}=(\\d+)`)) || [])[1];
   const sess = { pPessoa: p("pPessoa"), pNoCache: p("pNoCache"), pIdSessao: p("pIdSessao") };
   if (!sess.pPessoa || !sess.pIdSessao) throw new Error("login recusado (confira a senha do Controle de Relatórios)");
+  CRED.set(sess, { codigo, senha, relog: null });
   return sess;
 }
 
+// Se a sessão cair no meio da praça, entra de novo e repete só aquele relatório (antes refazia a praça inteira).
+const CRED = new WeakMap();
+async function relogar(sess) {
+  const c = CRED.get(sess);
+  if (!c.relog) {
+    c.relog = (async () => {
+      await new Promise((r) => setTimeout(r, 5_000));
+      const n = await login(c.codigo, c.senha);
+      Object.assign(sess, { pPessoa: n.pPessoa, pNoCache: n.pNoCache, pIdSessao: n.pIdSessao });
+      RELOGINS.set(c.codigo, (RELOGINS.get(c.codigo) || 0) + 1);
+    })().finally(() => { c.relog = null; });
+  }
+  await c.relog;
+}
+const RELOGINS = new Map();
+
 const LENTOS = new Map(); // praça -> relatório mais lento (para o log)
-async function relatorio(sess, codigo, proc, params) {
+const SEM_PIM = new Map(); // praça -> relatórios PIM que não vieram
+async function relatorio(sess, codigo, proc, params, relogarSeCair = true) {
+  for (let t = 1; ; t++) {
   const t0 = Date.now();
   const { html } = await post(BASE + `${PKG}.${proc}`, { ...sess, ...params });
   const seg = Math.round((Date.now() - t0) / 1000);
   const nomeRel = `${proc}${params.wnumParc ? " " + params.wnumParc + "ª" : ""}`;
   if (!LENTOS.has(codigo) || LENTOS.get(codigo).seg < seg) LENTOS.set(codigo, { seg, rel: nomeRel });
   const cod = (html.match(/C.DIGO:\s*<\/?\w*>?\s*([0-9A-Z]+)/i) || texto(html).match(/C.DIGO:\s*([0-9A-Z]+)/i) || [])[1];
+  if (!cod && relogarSeCair && t < 3 && CRED.has(sess)) {
+    await relogar(sess);
+    continue;
+  }
   if (!cod) throw new Error(`${proc}: resposta sem identificação da praça (sessão expirou?)`);
   if (semZero(cod) !== semZero(codigo)) throw new Error(`${proc}: veio a praça ${cod} no lugar de ${codigo}`);
   return html;
+  }
 }
 
 const ehContrato = (s) => /^\d{4}[A-Z]\d{6}$/.test(s);
 const ehUsuario = (s) => /^\d{4}[A-Z]\d{9}$/.test(s);
 
-// paralelo: abre uma 2ª sessão da praça e tira o Analítico e as parcelas 2ª/3ª nela, enquanto a 1ª sessão tira os índices.
+// paralelo (só com RELAT_PARALELO=1; no teste derrubou sessões): abre uma 2ª sessão da praça e tira o Analítico e as parcelas 2ª/3ª nela, enquanto a 1ª sessão tira os índices.
 // Se der qualquer erro, a próxima tentativa da praça volta ao modo antigo (uma sessão, tudo em sequência).
 async function coletarPraca(codigo, senha, inicio, fim, paralelo = false) {
   const sess = await login(codigo, senha);
@@ -130,9 +154,10 @@ async function coletarPraca(codigo, senha, inicio, fim, paralelo = false) {
       html =
         canal === "IND"
           ? await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "0", wdataInicio: ini, wdataFim: fimMes })
-          : await relatorio(sess, codigo, "AdmResultConfParcPorVendCanal", { vtpTipo: "0", wnumParc: parc, p_canal_venda: "1", wdataInicio: ini, wdataFim: fimMes });
+          : await relatorio(sess, codigo, "AdmResultConfParcPorVendCanal", { vtpTipo: "0", wnumParc: parc, p_canal_venda: "1", wdataInicio: ini, wdataFim: fimMes }, false);
     } catch (e) {
       if (canal === "IND") throw e;
+      SEM_PIM.set(codigo, (SEM_PIM.get(codigo) || 0) + 1);
       return []; // praça sem venda PIM (ou relatório indisponível): segue
     }
     // vários relatórios saem ao mesmo tempo na mesma sessão: confere se veio o período pedido
@@ -244,12 +269,12 @@ await Promise.all(
       let erro = "";
       for (let tentativa = 1; tentativa <= 3; tentativa++) {
         try {
-          const r = await coletarPraca(p.codigo, p.senha, inicio, fim, tentativa === 1 && !process.env.RELAT_SEQUENCIAL);
+          const r = await coletarPraca(p.codigo, p.senha, inicio, fim, tentativa === 1 && !!process.env.RELAT_PARALELO);
           resultado.contratos.push(...r.contratos);
           resultado.parcelas.push(...r.parcelas);
           resultado.confirmacao.push(...r.resumo);
           resultado.pracas.push({ codigo: p.codigo, nome: NOMES[p.codigo] || p.codigo, ok: true, contratos: r.contratos.length, parcelas: r.parcelas.length });
-          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.contratos.length} contratos, ${r.parcelas.length} parcelas confirmadas, ${r.resumo.length} linhas de índice (${Math.round((Date.now() - t0) / 1000)}s${tentativa > 1 ? `, na ${tentativa}ª tentativa` : ""}; mais lento: ${LENTOS.get(p.codigo)?.rel} ${LENTOS.get(p.codigo)?.seg}s)`);
+          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.contratos.length} contratos, ${r.parcelas.length} parcelas confirmadas, ${r.resumo.length} linhas de índice (${Math.round((Date.now() - t0) / 1000)}s${tentativa > 1 ? `, na ${tentativa}ª tentativa` : ""}; mais lento: ${LENTOS.get(p.codigo)?.rel} ${LENTOS.get(p.codigo)?.seg}s${RELOGINS.get(p.codigo) ? `; reentrou ${RELOGINS.get(p.codigo)}x` : ""}${SEM_PIM.get(p.codigo) ? `; PIM sem resposta: ${SEM_PIM.get(p.codigo)}` : ""})`);
           erro = "";
           break;
         } catch (e) {
