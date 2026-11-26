@@ -63,8 +63,13 @@ async function login(codigo, senha) {
   return sess;
 }
 
+const LENTOS = new Map(); // praça -> relatório mais lento (para o log)
 async function relatorio(sess, codigo, proc, params) {
+  const t0 = Date.now();
   const { html } = await post(BASE + `${PKG}.${proc}`, { ...sess, ...params });
+  const seg = Math.round((Date.now() - t0) / 1000);
+  const nomeRel = `${proc}${params.wnumParc ? " " + params.wnumParc + "ª" : ""}`;
+  if (!LENTOS.has(codigo) || LENTOS.get(codigo).seg < seg) LENTOS.set(codigo, { seg, rel: nomeRel });
   const cod = (html.match(/C.DIGO:\s*<\/?\w*>?\s*([0-9A-Z]+)/i) || texto(html).match(/C.DIGO:\s*([0-9A-Z]+)/i) || [])[1];
   if (!cod) throw new Error(`${proc}: resposta sem identificação da praça (sessão expirou?)`);
   if (semZero(cod) !== semZero(codigo)) throw new Error(`${proc}: veio a praça ${cod} no lugar de ${codigo}`);
@@ -74,13 +79,19 @@ async function relatorio(sess, codigo, proc, params) {
 const ehContrato = (s) => /^\d{4}[A-Z]\d{6}$/.test(s);
 const ehUsuario = (s) => /^\d{4}[A-Z]\d{9}$/.test(s);
 
-async function coletarPraca(codigo, senha, inicio, fim) {
+// paralelo: abre uma 2ª sessão da praça e tira o Analítico e as parcelas 2ª/3ª nela, enquanto a 1ª sessão tira os índices.
+// Se der qualquer erro, a próxima tentativa da praça volta ao modo antigo (uma sessão, tudo em sequência).
+async function coletarPraca(codigo, senha, inicio, fim, paralelo = false) {
   const sess = await login(codigo, senha);
+  const sessP = paralelo ? await login(codigo, senha) : sess;
   const nome = NOMES[codigo] || codigo;
+  const contratos = [];
+  const parcelas = [];
+
+  const principais = async () => {
 
   // Analítico: Vendedor | Contrato | Dt Cad. | Usuário | Situação | Valor | Vencimento | %50 | Vidas
-  const htmlA = await relatorio(sess, codigo, "AdmResultAnalitVendasPorEsc", { vdatInicio: inicio, vdatfim: fim });
-  const contratos = [];
+  const htmlA = await relatorio(sessP, codigo, "AdmResultAnalitVendasPorEsc", { vdatInicio: inicio, vdatfim: fim });
   for (const c of linhasTabela(htmlA)) {
     const i = c.findIndex(ehContrato);
     if (i < 1 || c.length < i + 7) continue;
@@ -90,9 +101,8 @@ async function coletarPraca(codigo, senha, inicio, fim) {
   // Confirmação de parcelas (2ª e 3ª), com usuários:
   //   linha do vendedor: Cod | Vendedor | Usu. Novos | Usu. Conf. | Cont. Conf. | Ct(%) | Us(%)
   //   linhas dos usuários confirmados: (vazio) | Nome | Cod. Usuario | Dt. Cadastro | Des. Usua. | Matricula
-  const parcelas = [];
   for (const parc of ["2", "3"]) {
-    const htmlP = await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "1", wdataInicio: inicio, wdataFim: fim });
+    const htmlP = await relatorio(sessP, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "1", wdataInicio: inicio, wdataFim: fim });
     let vend = { cod: "", nome: "" };
     for (const c of linhasTabela(htmlP)) {
       const iu = c.findIndex(ehUsuario);
@@ -103,6 +113,7 @@ async function coletarPraca(codigo, senha, inicio, fim) {
       }
     }
   }
+  };
   // Índice de confirmação por vendedor, das últimas COMPETENCIAS competências (a atual e as anteriores), parcelas 2, 3 e 4,
   // de dois relatórios: o individual (Confirmação Parcelas Vendedor, "sem usuários") e o empresarial PIM (o mesmo, por Canal).
   const tarefas = [];
@@ -145,7 +156,7 @@ async function coletarPraca(codigo, senha, inicio, fim) {
   const resumo = [];
   const filaT = [...tarefas];
   let falha = null;
-  await Promise.all(
+  const indices = () => Promise.all(
     Array.from({ length: 3 }, async () => {
       while (filaT.length && !falha) {
         try {
@@ -156,6 +167,14 @@ async function coletarPraca(codigo, senha, inicio, fim) {
       }
     }),
   );
+  if (paralelo) {
+    const r = await Promise.allSettled([principais(), indices()]);
+    const ruim = r.find((x) => x.status === "rejected");
+    if (ruim) throw ruim.reason;
+  } else {
+    await principais();
+    await indices();
+  }
   if (falha) throw falha;
   return { contratos, parcelas, resumo };
 }
@@ -208,29 +227,34 @@ const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sa
 const inicio = dd(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1));
 const fim = dd(hoje);
 console.log(`Relatórios de ${inicio} a ${fim} em ${pracas.length} praças`);
+const T0 = Date.now();
 
 const compsColetadas = Array.from({ length: COMPETENCIAS }, (_, k) => ym(mesMais(hojeSP, -k)));
 const resultado = { coletadoEm: new Date().toISOString(), inicio, fim, pracas: [], contratos: [], parcelas: [], confirmacao: [], compsColetadas };
-const fila = [...pracas];
-// 3 praças ao mesmo tempo (a sessão do webhap vai na URL; cada resposta é conferida pelo código da praça)
+// As praças mais pesadas saem primeiro (pelo tempo das últimas coletas), para nenhuma grande ficar sozinha no fim.
+const PESO = { "156": 330, "0241": 300, "276": 181, "735": 139, "7452": 134, "9050": 126, "1061": 117, "9876": 110, "2766": 74 };
+const fila = [...pracas].sort((a, b) => (PESO[b.codigo] || 30) - (PESO[a.codigo] || 30));
+const JUNTAS = Number(process.env.RELAT_PRACAS_JUNTAS || 5);
+// JUNTAS praças ao mesmo tempo (a sessão do webhap vai na URL; cada resposta é conferida pelo código da praça)
 await Promise.all(
-  Array.from({ length: 3 }, async () => {
+  Array.from({ length: JUNTAS }, async () => {
     while (fila.length) {
       const p = fila.shift();
       const t0 = Date.now();
       let erro = "";
       for (let tentativa = 1; tentativa <= 3; tentativa++) {
         try {
-          const r = await coletarPraca(p.codigo, p.senha, inicio, fim);
+          const r = await coletarPraca(p.codigo, p.senha, inicio, fim, tentativa === 1 && !process.env.RELAT_SEQUENCIAL);
           resultado.contratos.push(...r.contratos);
           resultado.parcelas.push(...r.parcelas);
           resultado.confirmacao.push(...r.resumo);
           resultado.pracas.push({ codigo: p.codigo, nome: NOMES[p.codigo] || p.codigo, ok: true, contratos: r.contratos.length, parcelas: r.parcelas.length });
-          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.contratos.length} contratos, ${r.parcelas.length} parcelas confirmadas, ${r.resumo.length} linhas de índice (${Math.round((Date.now() - t0) / 1000)}s)`);
+          console.log(`✔ ${p.codigo} ${NOMES[p.codigo] || ""}: ${r.contratos.length} contratos, ${r.parcelas.length} parcelas confirmadas, ${r.resumo.length} linhas de índice (${Math.round((Date.now() - t0) / 1000)}s${tentativa > 1 ? `, na ${tentativa}ª tentativa` : ""}; mais lento: ${LENTOS.get(p.codigo)?.rel} ${LENTOS.get(p.codigo)?.seg}s)`);
           erro = "";
           break;
         } catch (e) {
           erro = String(e?.message || e);
+          console.log(`… ${p.codigo} tentativa ${tentativa}: ${erro}`);
           // falha de rede ou login recusado (o webhap às vezes recusa quando está instável): espera e tenta de novo
           if (tentativa < 3) await new Promise((r) => setTimeout(r, 30_000 * tentativa));
         }
@@ -249,5 +273,6 @@ const res = await fetch(url, {
   headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
   body: JSON.stringify(resultado),
 });
+console.log(`Coleta das praças: ${Math.round((Date.now() - T0) / 1000)}s`);
 console.log(`Envio ao painel: ${res.status} ${await res.text()}`);
 if (!res.ok || resultado.pracas.every((p) => !p.ok)) process.exit(1);
