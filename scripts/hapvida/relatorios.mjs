@@ -154,7 +154,7 @@ async function coletarPraca(codigo, senha, inicio, fim, paralelo = false) {
       html =
         canal === "IND"
           ? await relatorio(sess, codigo, "AdmResultConfParcPorVend", { vtpTipo: "0", wnumParc: parc, wTipoRel: "0", wdataInicio: ini, wdataFim: fimMes })
-          : await relatorio(sess, codigo, "AdmResultConfParcPorVendCanal", { vtpTipo: "0", wnumParc: parc, p_canal_venda: "1", wdataInicio: ini, wdataFim: fimMes }, false);
+          : await relatorio(sess, codigo, "AdmResultConfParcPorVendCanal", { vtpTipo: "0", wnumParc: parc, p_canal_venda: "1", wdataInicio: ini, wdataFim: fimMes });
     } catch (e) {
       if (canal === "IND") throw e;
       SEM_PIM.set(codigo, (SEM_PIM.get(codigo) || 0) + 1);
