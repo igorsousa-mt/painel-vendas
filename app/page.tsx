@@ -37,6 +37,15 @@ function Selo({ s }: { s: StatusKey }) {
 }
 
 function Parcelas({ l, so1 }: { l: Lancamento; so1?: boolean }) {
+  if (l.status === "estorno")
+    // estorno: sempre as bolinhas cinzas (1, 2 e 3), em qualquer origem
+    return (
+      <span className="parc" title="Estorno">
+        <i className="nao_prevista">1</i>
+        {!so1 && <i className="nao_prevista">2</i>}
+        {!so1 && <i className="nao_prevista">3</i>}
+      </span>
+    );
   if (l.parcelasPim) {
     // PIM SP: parcelas da empresa na aba PIM 2025/26 (verde = paga, amarelo = ainda não paga)
     const ps = l.parcelasPim.split(",").map((x) => x.split(":") as [string, "paga" | "pendente"]).filter(([n]) => !so1 || n === "1");
