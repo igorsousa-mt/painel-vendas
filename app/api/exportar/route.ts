@@ -16,12 +16,14 @@ export async function GET(req: Request) {
   const lista = aplicar(visiveis(dados.lancamentos, sessao), f, ["pagina"]);
 
   const cab = ["Data", "Origem", "Supervisor", "Vendedor", "Cod. Vendedor", "Cliente", "Contrato/Usuário", "Empresa", "Filial", "Parcela", "%", "Valor base", "Comissão", "Valor pago", "Status", "Situação original", "Pago em", "Pagamento previsto", "2ª parcela", "3ª parcela"];
+  if (sessao.soParcela1) cab.splice(-2); // acesso restrito: só a 1ª parcela
   const esc = (v: string | number) => {
     const s = typeof v === "number" ? v.toFixed(2).replace(".", ",") : String(v ?? "");
     return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const linhas = lista.map((l) =>
     [dataBR(l.dataVenda), FONTES[l.fonte].curto, l.supervisor, l.vendedor, l.codVendedor, l.cliente, l.contrato, l.empresa, l.filial, l.parcela, l.percentual, l.valorBase, l.valor, l.valorPago, STATUS[l.status].label, l.statusTexto, dataBR(l.dataPgto), l.dataPrevista ? dataBR(l.dataPrevista) : "", l.fonte === "ind_ne" ? l.parcela2 : "", l.fonte === "ind_ne" ? l.parcela3 : ""]
+      .slice(0, cab.length)
       .map(esc)
       .join(";"),
   );
