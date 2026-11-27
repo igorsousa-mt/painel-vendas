@@ -36,10 +36,10 @@ function Selo({ s }: { s: StatusKey }) {
   );
 }
 
-function Parcelas({ l }: { l: Lancamento }) {
+function Parcelas({ l, so1 }: { l: Lancamento; so1?: boolean }) {
   if (l.parcelasPim) {
     // PIM SP: parcelas da empresa na aba PIM 2025/26 (verde = paga, amarelo = ainda não paga)
-    const ps = l.parcelasPim.split(",").map((x) => x.split(":") as [string, "paga" | "pendente"]);
+    const ps = l.parcelasPim.split(",").map((x) => x.split(":") as [string, "paga" | "pendente"]).filter(([n]) => !so1 || n === "1");
     const mostra = ps.length > 6 ? ps.slice(-6) : ps;
     return (
       <span className="parc" title={ps.map(([n, st]) => `${n}ª ${st === "paga" ? "paga" : "não paga"}`).join(" · ")}>
@@ -54,10 +54,10 @@ function Parcelas({ l }: { l: Lancamento }) {
   const p1 = l.status === "pago" ? "paga" : l.status === "programado" || l.status === "auditoria" ? "pendente" : "nao_prevista";
   const t = { paga: "paga", pendente: "pendente", nao_prevista: "ainda não prevista" };
   return (
-    <span className="parc" title={`1ª ${t[p1]} · 2ª ${t[l.parcela2]} · 3ª ${t[l.parcela3]}`}>
+    <span className="parc" title={so1 ? `1ª ${t[p1]}` : `1ª ${t[p1]} · 2ª ${t[l.parcela2]} · 3ª ${t[l.parcela3]}`}>
       <i className={p1}>1</i>
-      <i className={l.parcela2}>2</i>
-      <i className={l.parcela3}>3</i>
+      {!so1 && <i className={l.parcela2}>2</i>}
+      {!so1 && <i className={l.parcela3}>3</i>}
     </span>
   );
 }
@@ -311,7 +311,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                         {l.percentual && <div className="muted small">{l.percentual}</div>}
                       </td>
                       <td data-r="Status"><Selo s={l.status} /></td>
-                      <td data-r="Parcelas"><Parcelas l={l} /></td>
+                      <td data-r="Parcelas"><Parcelas l={l} so1={sessao.soParcela1} /></td>
                       <td className="num" data-r="Pagamento">
                         {l.dataPgto ? (
                           dataBR(l.dataPgto)
