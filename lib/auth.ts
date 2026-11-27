@@ -7,6 +7,7 @@ import { config, isDemo } from "./config";
 import { batchGet, updateRange } from "./sheets";
 import { norm } from "./data";
 import { acharVendedor, salvarSenhaVendedor, soCpf } from "./vendedores";
+import { VEND_DEMO } from "./fake";
 
 export type Perfil = "master" | "gerente" | "supervisor" | "cobranca" | "vendedor"; // vendedor: entra com o CPF e vê só as próprias vendas; gerente: vê as equipes dos supervisores dele; cobranca: todas as equipes, só nas telas de cobrança
 export type Usuario = {
@@ -22,6 +23,7 @@ export type Usuario = {
   nomesVend?: string[]; // vendedor: seus nomes como aparecem nas planilhas (normalizados)
   telas?: Tela[]; // acesso restrito (aba "Acesso restrito"): só estas telas
   semEstorno?: boolean; // acesso restrito: sem os estornos
+  demo?: boolean; // perfil "VENDEDOR DEMO": dados do vendedor com nomes, códigos e valores fictícios (apresentações)
 };
 export type Sessao = Omit<Usuario, "senhaHash" | "linha">;
 
@@ -62,13 +64,15 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
       return [];
     }
     lista = rows
-      .map((r, i) => ({
+      .map((r, i) => ({ r, i, pf: norm(r[2]) }))
+      .map(({ r, i, pf }) => ({ r, i, pf, vend: /^VENDEDOR/.test(pf) }))
+      .map(({ r, i, pf, vend }) => ({
         login: String(r[0] || "").trim().toLowerCase(),
         nome: String(r[1] || "").trim(),
-        perfil: (norm(r[2]) === "MASTER" ? "master" : norm(r[2]) === "GERENTE" ? "gerente" : /COBRAN/.test(norm(r[2])) ? "cobranca" : norm(r[2]) === "VENDEDOR" ? "vendedor" : "supervisor") as Perfil,
-        supervisores: norm(r[2]) === "VENDEDOR" ? [] : String(r[3] || "").split(/[;,]/).map(norm).filter(Boolean),
+        perfil: (pf === "MASTER" ? "master" : pf === "GERENTE" ? "gerente" : /COBRAN/.test(pf) ? "cobranca" : vend ? "vendedor" : "supervisor") as Perfil,
+        supervisores: vend ? [] : String(r[3] || "").split(/[;,]/).map(norm).filter(Boolean),
         // perfil VENDEDOR cadastrado aqui (ex.: acesso de teste): coluna D = códigos e/ou nomes do vendedor
-        ...(norm(r[2]) === "VENDEDOR"
+        ...(vend
           ? (() => {
               const itens = String(r[3] || "").split(/[;,]/).map((x) => x.trim()).filter(Boolean);
               return { codigos: itens.filter((x) => /^\d+$/.test(x)), nomesVend: itens.filter((x) => !/^\d+$/.test(x)).map(norm) };
@@ -78,6 +82,7 @@ export async function listarUsuarios(forcar = false): Promise<Usuario[]> {
         ativo: norm(r[5] || "SIM") !== "NAO",
         trocarSenha: norm(r[6]) === "SIM",
         linha: i + 2,
+        ...(vend && /DEMO/.test(pf) ? { demo: true } : {}),
       }))
       .filter((u) => u.login);
   }
@@ -136,7 +141,7 @@ export async function salvarUsuario(dados: {
   const linha = [
     dados.login,
     dados.nome,
-    dados.perfil === "master" ? "MASTER" : dados.perfil === "gerente" ? "GERENTE" : dados.perfil === "cobranca" ? "COBRANCA" : dados.perfil === "vendedor" ? "VENDEDOR" : "SUPERVISOR",
+    dados.perfil === "master" ? "MASTER" : dados.perfil === "gerente" ? "GERENTE" : dados.perfil === "cobranca" ? "COBRANCA" : dados.perfil === "vendedor" ? (existente?.demo ? "VENDEDOR DEMO" : "VENDEDOR") : "SUPERVISOR",
     (dados.perfil === "vendedor" && existente ? [...(existente.codigos || []), ...(existente.nomesVend || [])] : dados.supervisores).join(", "),
     senhaHash,
     dados.ativo ? "SIM" : "NAO",
@@ -212,7 +217,7 @@ export async function getSessao(): Promise<Sessao | null> {
     }
     const trocarSenha = u.trocarSenha && !payload.senhaOk;
     const r = (await restricoes()).get(u.login);
-    return { login: u.login, nome: u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend, ...(r ? { telas: r.telas, semEstorno: r.semEstorno } : {}) };
+    return { login: u.login, nome: u.demo ? VEND_DEMO.nome : u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend, ...(u.demo ? { demo: true } : {}), ...(r ? { telas: r.telas, semEstorno: r.semEstorno } : {}) };
   } catch {
     return null;
   }
