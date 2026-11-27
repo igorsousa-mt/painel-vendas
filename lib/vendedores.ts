@@ -213,7 +213,7 @@ export async function acharVendedor(login: string, forcar = false): Promise<Aces
   if (!v) v = await pelaNibo(cpf, cad, rec);
   if (!v) return null;
   if (await bloqueado(cpf, v, forcar)) return null;
-  const ativo = !!l || v.codigos.some((c) => rec.codigos.has(c)) || v.nomes.some((n) => rec.nomes.has(n));
+  const ativo = !!l || v.codigos.some((c) => rec.codigos.has(c)) || v.nomes.some((n) => rec.nomes.has(n) || rec.porNome.has(nomeChave(n)));
   const s = (await lerSenhas(forcar)).porCpf.get(cpf);
   return { ...v, ativo, senhaHash: s?.hash || HASH_PADRAO, trocarSenha: !s };
 }
@@ -222,10 +222,11 @@ export async function acharVendedor(login: string, forcar = false): Promise<Aces
 async function pelaNibo(cpf: string, cad: CacheCad, rec: Recentes): Promise<Vendedor | null> {
   const f = (await funcionariosNibo().catch(() => ({ lista: [] }))).lista.find((x) => soCpf(x.cpf) === cpf);
   if (!f) return null;
-  const k = nomeChave(f.nome);
+  const doNome = rec.porNome.get(nomeChave(f.nome));
+  if (!doNome?.size) return null; // sem venda recente com esse nome completo
   const naAba = codigosDaAba(cad);
-  const codigos = [...(rec.porNome.get(k) || [])].filter((c) => !naAba.has(c)); // código que já é de alguém da aba não vale
-  if (!codigos.length) return null;
+  // código que já é de alguém da aba (ex.: o do supervisor) não entra; aí as vendas dele aparecem só pelo nome completo
+  const codigos = [...doNome].filter((c) => !naAba.has(c));
   return { cpf, nome: f.nome, codigos, nomes: [norm(f.nome)] };
 }
 
