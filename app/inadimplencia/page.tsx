@@ -183,6 +183,7 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
   const pctVend = memo.pctVend!;
   const p150 = memo.p150!;
   const perdas = new Map<string, number>();
+  const cod = (i: ItemInad) => String((i as ItemInad & { _orig?: string })._orig ?? i.codigo).toUpperCase(); // acesso de demonstração: o código original
   const perdida = (i: ItemInad) => {
     if (i.perdaVend !== undefined) return i.perdaVend; // dos Relatórios de Vencimento: já vem pela regra do vendedor
     const ja = perdas.get(i.id);
@@ -192,12 +193,12 @@ export default async function Inadimplencia({ searchParams }: { searchParams: Pr
     if (ns.length) {
       if (i.base === "ne") {
         // % do contrato na Pgtos 150% (ou, sem ele, a regra da praça); quem é 100% recebe só a 1ª (já paga aqui)
-        const c = p150.get(i.codigo.toUpperCase());
+        const c = p150.get(cod(i));
         if (c?.pct ? !/^100/.test(c.pct.trim()) : praca50(codigoPraca(c?.filial || ""))) v = ns.length * i.valorParcela * 0.5;
       } else if (i.base === "pericia") {
         v = 0; // Individual SP: o vendedor recebe só a 1ª
       } else if (i.base === "pim") {
-        const k = i.base === "pim" ? "pim|" + i.codigo.toUpperCase().slice(0, 5) : "per|" + i.codigo.toUpperCase().slice(0, 11);
+        const k = i.base === "pim" ? "pim|" + cod(i).slice(0, 5) : "per|" + cod(i).slice(0, 11);
         v = ns.length * i.valorParcela * (pctVend.get(k) ?? 0.5);
       } // PIM fora de SP: 100% só da 1ª (paga na adesão), sem perda
     }
