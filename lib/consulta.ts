@@ -48,6 +48,7 @@ export function lerFiltros(sp: Record<string, string | string[] | undefined>, me
 /** O que o usuário pode ver: master vê tudo; supervisor só os seus. */
 export function visiveis(todos: Lancamento[], s: Sessao) {
   if (s.semEstorno) return visiveis(todos.filter((l) => l.status !== "estorno"), { ...s, semEstorno: false });
+  if (s.soParcela1) return visiveis(todos.filter((l) => !(parseInt(l.parcela, 10) > 1)), { ...s, soParcela1: false });
   if (s.perfil === "master") return todos;
   if (s.perfil === "vendedor") return dele(todos, s).filter((l) => l.fonte !== "vit_pim" && l.fonte !== "vit_ind");
   const meus = new Set(s.supervisores.map(apelidar));
