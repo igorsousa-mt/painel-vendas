@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { exigirSessao, exigirTela } from "@/lib/auth";
 import { getDados, STATUS, FONTES, type StatusKey, type FonteKey, type Lancamento } from "@/lib/data";
-import { lerFiltros, visiveis, aplicar, resumir, temStatus, ranking, mesesDisponiveis, montarLink, chavePraca, type Filtros } from "@/lib/consulta";
+import { lerFiltros, visiveis, aplicar, resumir, temStatus, ranking, mesesDisponiveis, montarLink, chavePraca, verValorEstorno, type Filtros } from "@/lib/consulta";
 import { rotuloPraca, ordemPraca } from "@/lib/pracas";
 import { brl, brlCurto, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
@@ -64,6 +64,7 @@ function Parcelas({ l, so1 }: { l: Lancamento; so1?: boolean }) {
 
 export default async function Painel({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sessao = await exigirTela("pagamentos");
+  const vvEst = verValorEstorno(sessao); // valor do estorno: só master e cobrança
   const sp = await searchParams;
   const dados = await getDados();
   const meus = visiveis(dados.lancamentos, sessao);
@@ -193,7 +194,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
               <Link key={k} href={href(f, { status: ativo ? [] : [k] })} className={`st-card ${ativo ? "ativo" : ""}`} title={st.ajuda}>
                 <div className="t"><i className={`dot d-${st.cor}`} />{st.label}</div>
                 <div className="n num">{int(ps.qtd)}</div>
-                <div className="v num">{brl(ps.valor)}</div>
+                <div className="v num">{k === "estorno" && !vvEst ? "" : brl(ps.valor)}</div>
               </Link>
             );
           })}
@@ -307,7 +308,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                       </td>
                       <td data-r="Origem"><span className="tag">{FONTES[l.fonte].curto}</span></td>
                       <td className="r num" data-r="Comissão">
-                        {brl(l.valor)}
+                        {l.status === "estorno" && !vvEst ? "—" : brl(l.valor)}
                         {l.percentual && <div className="muted small">{l.percentual}</div>}
                       </td>
                       <td data-r="Status"><Selo s={l.status} /></td>
