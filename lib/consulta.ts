@@ -2,6 +2,7 @@ import { codigoPraca } from "./pracas";
 import type { Lancamento, StatusKey, FonteKey } from "./data";
 import { norm, STATUS, FONTES, apelidar } from "./data";
 import type { Sessao } from "./auth";
+import { mascarar } from "./fake";
 
 export type Filtros = {
   fonte: FonteKey[]; // origem (várias); na URL: "origem" (o antigo "fonte" ainda vale)
@@ -68,10 +69,11 @@ function dele<T extends { codVendedor?: string; vendedor?: string }>(todos: T[],
   const cods = new Set((s.codigos || []).map((c) => c.trim()));
   const nomes = new Set(s.nomesVend || []);
   if (!cods.size && !nomes.size) return [];
-  return todos.filter((l) => {
+  const r = todos.filter((l) => {
     const c = String(l.codVendedor || "").trim();
     return (!!c && cods.has(c)) || (!!l.vendedor && nomes.has(norm(l.vendedor)));
   });
+  return s.demo ? r.map((l) => mascarar(l)) : r;
 }
 
 export function mesesAtras(n: number) {
