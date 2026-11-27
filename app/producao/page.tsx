@@ -2,6 +2,7 @@ import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
 import { garantirApelidos, apelidar, norm } from "@/lib/data";
 import { getProducao, agrupar, somar, somaVazia, type LinhaProd } from "@/lib/producao";
+import { mascarar } from "@/lib/fake";
 import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
 import Topo from "@/components/Topo";
@@ -32,6 +33,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
     const cods = new Set((sessao.codigos || []).map((c) => c.trim()));
     const nomes = new Set(sessao.nomesVend || []);
     base = base.filter((l) => (!!l.cod && cods.has(String(l.cod).trim())) || (!!l.vendedor && nomes.has(norm(l.vendedor))));
+    if (sessao.demo) base = base.map((l) => mascarar(l, l.tipo + l.mes)); // acesso de demonstração
   } else if (!master) base = base.filter((l) => meus.has(l.supervisor));
   // login de um supervisor só: não faz sentido ranking/top 3 de supervisores
   const soEquipe = !master && (eVend || meus.size <= 1);
