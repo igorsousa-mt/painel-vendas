@@ -56,7 +56,6 @@ export function mascarar<T>(item: T, chave = ""): T {
     else if (c === "empresa" && typeof v === "string") out[c] = empresaFake(v);
     else if (NOME.has(c) && typeof v === "string") out[c] = nomeFake(v);
     else if (CODIGO.has(c) && typeof v === "string") out[c] = codFake(v);
-    else if (c === "obs" && typeof v === "string") out[c] = "";
     else if (VALOR.has(c) && typeof v === "number") out[c] = valorFake(v, k);
     else if (v && typeof v === "object") out[c] = mascarar(v, k + c);
     else out[c] = v;
