@@ -23,6 +23,7 @@ export type Usuario = {
   nomesVend?: string[]; // vendedor: seus nomes como aparecem nas planilhas (normalizados)
   telas?: Tela[]; // acesso restrito (aba "Acesso restrito"): só estas telas
   semEstorno?: boolean; // acesso restrito: sem os estornos
+  soParcela1?: boolean; // acesso restrito: só a 1ª parcela (sem 2ª, 3ª etc.)
   demo?: boolean; // perfil "VENDEDOR DEMO": dados do vendedor com nomes, códigos e valores fictícios (apresentações)
 };
 export type Sessao = Omit<Usuario, "senhaHash" | "linha">;
@@ -217,7 +218,7 @@ export async function getSessao(): Promise<Sessao | null> {
     }
     const trocarSenha = u.trocarSenha && !payload.senhaOk;
     const r = (await restricoes()).get(u.login);
-    return { login: u.login, nome: u.demo ? VEND_DEMO.nome : u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend, ...(u.demo ? { demo: true } : {}), ...(r ? { telas: r.telas, semEstorno: r.semEstorno } : {}) };
+    return { login: u.login, nome: u.demo ? VEND_DEMO.nome : u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend, ...(u.demo ? { demo: true } : {}), ...(r ? { telas: r.telas, semEstorno: r.semEstorno, soParcela1: r.soParcela1 } : {}) };
   } catch {
     return null;
   }
@@ -235,27 +236,28 @@ export type Tela = "pagamentos" | "confirmacao" | "inadimplencia" | "producao" |
 const TELAS_COBRANCA: Tela[] = ["confirmacao", "inadimplencia", "andamento", "auditoria", "conferencia", "estornos"];
 const TELAS_VENDEDOR: Tela[] = ["pagamentos", "producao", "confirmacao", "inadimplencia", "auditoria"];
 // ---------- acesso restrito (aba "Acesso restrito" do Acessos Painel) ----------
-// A = login ou CPF, B = nome, C = telas liberadas (ex.: "Adesões, Produção"), D = sem estornos (SIM/NAO).
+// A = login ou CPF, B = nome, C = telas liberadas (ex.: "Adesões, Produção"), D = sem estornos (SIM/NAO),
+// E = só a 1ª parcela (SIM/NAO; vazio = SIM).
 // Para quem tem informações diferentes do resto (corretoras parceiras etc.).
 const ABA_RESTRITO = "Acesso restrito";
 const TELA_POR_NOME: Record<string, Tela> = {
   ADESOES: "pagamentos", PAGAMENTOS: "pagamentos", PRODUCAO: "producao", CONFIRMACAO: "confirmacao",
   INADIMPLENCIA: "inadimplencia", ANDAMENTO: "andamento", "EM ANDAMENTO": "andamento", AUDITORIA: "auditoria", ESTORNOS: "estornos",
 };
-type Restricao = { telas: Tela[]; semEstorno: boolean };
+type Restricao = { telas: Tela[]; semEstorno: boolean; soParcela1: boolean };
 let cacheRestr: { mapa: Map<string, Restricao>; em: number } | null = null;
 async function restricoes(): Promise<Map<string, Restricao>> {
   if (isDemo || !config.acessosSheetId) return new Map();
   if (cacheRestr && Date.now() - cacheRestr.em < 5 * 60_000) return cacheRestr.mapa;
   try {
-    const [rows] = await batchGet(config.acessosSheetId, [`'${ABA_RESTRITO}'!A2:D`]);
+    const [rows] = await batchGet(config.acessosSheetId, [`'${ABA_RESTRITO}'!A2:E`]);
     const mapa = new Map<string, Restricao>();
     for (const r of rows) {
       const bruto = String(r[0] || "").trim();
       if (!bruto) continue;
       const chave = /^[\d.\-\s]+$/.test(bruto) && soCpf(bruto) ? soCpf(bruto) : bruto.toLowerCase();
       const telas = String(r[2] || "").split(/[;,]/).map((x) => TELA_POR_NOME[norm(x)]).filter(Boolean);
-      mapa.set(chave, { telas: telas.length ? telas : ["pagamentos", "producao"], semEstorno: norm(r[3] || "SIM") !== "NAO" });
+      mapa.set(chave, { telas: telas.length ? telas : ["pagamentos", "producao"], semEstorno: norm(r[3] || "SIM") !== "NAO", soParcela1: norm(r[4] || "SIM") !== "NAO" });
     }
     cacheRestr = { mapa, em: Date.now() };
   } catch (e) {
