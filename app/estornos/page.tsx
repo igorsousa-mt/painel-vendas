@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigirTela } from "@/lib/auth";
 import { getDados, FONTES, type FonteKey, type Lancamento, type StatusKey } from "@/lib/data";
-import { lerFiltros, visiveis, aplicar, mesesDisponiveis, mesesAtras, montarLink, chavePraca, multi, type Filtros } from "@/lib/consulta";
+import { lerFiltros, visiveis, aplicar, mesesDisponiveis, mesesAtras, montarLink, chavePraca, multi, verValorEstorno, type Filtros } from "@/lib/consulta";
 import { rotuloPraca, ordemPraca } from "@/lib/pracas";
 import { brl, brlCurto, int, dataBR, mesBR, titulo, mascararCpf } from "@/lib/formato";
 import Topo from "@/components/Topo";
@@ -72,6 +72,9 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
     todos: s1("todos") === "1",
   };
   const master = comoMaster;
+  // valor do estorno: só master e cobrança (é o que a Hapvida cobra da empresa, não a comissão do vendedor); os outros veem a quantidade
+  const vv = verValorEstorno(sessao);
+  const medida = (p: { qtd: number; valor: number }) => (vv ? p.valor : p.qtd);
   const comOrigem = (l: Lancamento[]) => (x.origem.length ? l.filter((i) => x.origem.includes(i.fonte)) : l);
   const filtra = (ignorar: (keyof Filtros)[]) => comOrigem(aplicar(meus, f, ["status", "pagina", ...ignorar]));
 
@@ -111,22 +114,22 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
     p.qtd++;
     p.valor += valorEst(l);
   }
-  const maxMes = Math.max(1, ...[...porMes.values()].map((p) => p.valor));
+  const maxMes = Math.max(1, ...[...porMes.values()].map(medida));
 
   // mais / menos
-  const mais = [...comEst].sort((a, b) => b.valorEst - a.valorEst).slice(0, 10);
+  const mais = [...comEst].sort((a, b) => b.valorEst - a.valorEst || b.qtdEst - a.qtdEst).slice(0, 10);
   const menos = comVendas
     .filter((v) => v.vendas >= MIN_VENDAS)
-    .sort((a, b) => taxa(a) - taxa(b) || b.comissao - a.comissao)
+    .sort((a, b) => (vv ? taxa(a) - taxa(b) : a.qtdEst / a.vendas - b.qtdEst / b.vendas) || b.comissao - a.comissao)
     .slice(0, 10);
-  const maxMais = Math.max(1, ...mais.map((v) => v.valorEst));
+  const maxMais = Math.max(1, ...mais.map((v) => (vv ? v.valorEst : v.qtdEst)));
 
   // por supervisor
   const agruparSup = mostrarSup && f.supervisor.length !== 1 && !f.vendedor.length;
   const sups = agruparSup
     ? porChave(base, (l) => l.supervisor || "SEM SUPERVISOR")
         .map((s) => ({ ...s, vendComEst: new Set(est.filter((l) => (l.supervisor || "SEM SUPERVISOR") === s.nome).map((l) => l.vendedor)).size }))
-        .sort((a, b) => b.valorEst - a.valorEst)
+        .sort((a, b) => b.valorEst - a.valorEst || b.qtdEst - a.qtdEst)
     : [];
 
   // ranking completo
@@ -202,22 +205,26 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
           />
         </div>
 
-        <div className="kpis kpis-5">
+        <div className={vv ? "kpis kpis-5" : "kpis"}>
+          {vv && (
           <div className="card kpi">
             <div className="rot">Total estornado</div>
             <div className="val num" style={{ color: "var(--roxo)" }}>{brlCurto(totalEst)}</div>
             <div className="sub num">{brl(totalEst)}</div>
           </div>
+          )}
           <div className="card kpi">
             <div className="rot">Estornos</div>
             <div className="val num">{int(est.length)}</div>
-            <div className="sub">{est.length ? `média de ${brl(totalEst / est.length)}` : "nenhum no período"}</div>
+            <div className="sub">{!est.length ? "nenhum no período" : vv ? `média de ${brl(totalEst / est.length)}` : "no período"}</div>
           </div>
           <div className="card kpi">
             <div className="rot">Vendedores com estorno</div>
             <div className="val num">{int(comEst.length)}</div>
             <div className="sub">de {int(comVendas.length)} com vendas no período</div>
           </div>
+          {vv && (
+          <>
           <div className="card kpi">
             <div className="rot">% da comissão</div>
             <div className="val num" style={{ color: taxaGeral > 0.1 ? "var(--vermelho)" : undefined }}>{pct(taxaGeral)}</div>
@@ -229,6 +236,8 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
             <div className="val num">{maior ? brlCurto(valorEst(maior)) : "—"}</div>
             <div className="sub">{maior ? `${titulo(maior.vendedor || "(sem vendedor)")} · ${dataBR(maior.dataVenda)}` : "—"}</div>
           </div>
+          </>
+          )}
         </div>
 
         <div className="secao-titulo">
@@ -241,9 +250,9 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
               const p = porMes.get(m)!;
               const sel = f.periodo.includes(m) || f.periodo.includes("todos") || f.periodo.some((q) => /^\d+m$/.test(q) && m >= mesesAtras(Number(q.replace("m", ""))));
               return (
-                <Link key={m} href={href(f, x, { periodo: [m], pagina: 1 })} className={sel ? "sel" : ""} title={`${mesBR(m)}: ${int(p.qtd)} estornos · ${brl(p.valor)}`}>
-                  <span className="v num">{p.valor ? brlCurto(p.valor) : ""}</span>
-                  <span className="barra-m" style={{ height: `${(p.valor / maxMes) * 100}%` }} />
+                <Link key={m} href={href(f, x, { periodo: [m], pagina: 1 })} className={sel ? "sel" : ""} title={`${mesBR(m)}: ${int(p.qtd)} estornos${vv ? ` · ${brl(p.valor)}` : ""}`}>
+                  <span className="v num">{!medida(p) ? "" : vv ? brlCurto(p.valor) : int(p.qtd)}</span>
+                  <span className="barra-m" style={{ height: `${(medida(p) / maxMes) * 100}%` }} />
                   <span className="m">{mesBR(m).replace(/\/20/, "/")}</span>
                 </Link>
               );
@@ -261,7 +270,7 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
               <div className="card">
                 <div className="est-cab">
                   <h3>🔻 Mais estornos</h3>
-                  <span className="muted small">por valor estornado</span>
+                  <span className="muted small">{vv ? "por valor estornado" : "por quantidade"}</span>
                 </div>
                 {mais.length === 0 ? (
                   <div className="vazio">Nenhum estorno no período. 🎉</div>
@@ -273,12 +282,12 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                         <div>
                           <Link className="nome" href={href(f, x, { vendedor: [v.nome], pagina: 1 })}>{titulo(v.nome)}</Link>
                           <div className="muted small">
-                            {int(v.qtdEst)} {v.qtdEst === 1 ? "estorno" : "estornos"} · {pct(taxa(v))} da comissão
+                            {vv ? `${int(v.qtdEst)} ${v.qtdEst === 1 ? "estorno" : "estornos"} · ${pct(taxa(v))} da comissão` : `${int(v.vendas)} vendas`}
                             {mostrarSup && f.supervisor.length !== 1 ? ` · ${titulo(v.supervisor)}` : ""}
                           </div>
-                          <div className="b"><i style={{ width: `${(v.valorEst / maxMais) * 100}%`, background: "var(--roxo)" }} /></div>
+                          <div className="b"><i style={{ width: `${((vv ? v.valorEst : v.qtdEst) / maxMais) * 100}%`, background: "var(--roxo)" }} /></div>
                         </div>
-                        <b className="num" style={{ color: "var(--roxo)" }}>{brl(v.valorEst)}</b>
+                        <b className="num" style={{ color: "var(--roxo)" }}>{vv ? brl(v.valorEst) : `${int(v.qtdEst)} ${v.qtdEst === 1 ? "estorno" : "estornos"}`}</b>
                       </li>
                     ))}
                   </ul>
@@ -287,7 +296,7 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
               <div className="card">
                 <div className="est-cab">
                   <h3>✅ Menos estornos</h3>
-                  <span className="muted small">menor % da comissão · mín. {MIN_VENDAS} vendas</span>
+                  <span className="muted small">{vv ? "menor % da comissão" : "menos estornos por venda"} · mín. {MIN_VENDAS} vendas</span>
                 </div>
                 {menos.length === 0 ? (
                   <div className="vazio">Ninguém com {MIN_VENDAS}+ vendas no período.</div>
@@ -304,7 +313,7 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                           </div>
                         </div>
                         {v.qtdEst ? (
-                          <b className="num">{pct(taxa(v))}</b>
+                          <b className="num">{vv ? pct(taxa(v)) : `${int(v.qtdEst)} ${v.qtdEst === 1 ? "estorno" : "estornos"}`}</b>
                         ) : (
                           <span className="selo c-verde">sem estorno</span>
                         )}
@@ -329,8 +338,8 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                   <tr>
                     <th>Supervisor</th>
                     <th className="r">Estornos</th>
-                    <th className="r">Valor estornado</th>
-                    <th className="r">% da comissão</th>
+                    {vv && <th className="r">Valor estornado</th>}
+                    {vv && <th className="r">% da comissão</th>}
                     <th className="r">Vendedores com estorno</th>
                   </tr>
                 </thead>
@@ -341,8 +350,8 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                         <Link className="nome" href={href(f, x, { supervisor: [s.nome], vendedor: [], pagina: 1 })}>{titulo(s.nome)}</Link>
                       </td>
                       <td className="r num" data-r="Estornos">{int(s.qtdEst)}</td>
-                      <td className="r num" data-r="Valor estornado" style={{ color: s.valorEst ? "var(--roxo)" : undefined }}>{brl(s.valorEst)}</td>
-                      <td className="r num" data-r="% da comissão" style={{ color: taxa(s) > 0.1 ? "var(--vermelho)" : undefined }}>{pct(taxa(s))}</td>
+                      {vv && <td className="r num" data-r="Valor estornado" style={{ color: s.valorEst ? "var(--roxo)" : undefined }}>{brl(s.valorEst)}</td>}
+                      {vv && <td className="r num" data-r="% da comissão" style={{ color: taxa(s) > 0.1 ? "var(--vermelho)" : undefined }}>{pct(taxa(s))}</td>}
                       <td className="r num" data-r="Vendedores com estorno">{int(s.vendComEst)}</td>
                     </tr>
                   ))}
@@ -364,10 +373,10 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                   <tr>
                     <Th o="nome" r={false}>Vendedor</Th>
                     <Th o="qtd">Estornos</Th>
-                    <Th o="valor">Valor estornado</Th>
+                    {vv && <Th o="valor">Valor estornado</Th>}
                     <th className="r">Vendas</th>
                     <th className="r">Comissão gerada</th>
-                    <Th o="taxa">% da comissão</Th>
+                    {vv && <Th o="taxa">% da comissão</Th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -378,10 +387,10 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                         {mostrarSup && f.supervisor.length !== 1 && <div className="muted small">{titulo(v.supervisor)}</div>}
                       </td>
                       <td className="r num" data-r="Estornos">{int(v.qtdEst)}</td>
-                      <td className="r num" data-r="Valor estornado" style={{ color: v.valorEst ? "var(--roxo)" : undefined }}>{v.valorEst ? brl(v.valorEst) : "—"}</td>
+                      {vv && <td className="r num" data-r="Valor estornado" style={{ color: v.valorEst ? "var(--roxo)" : undefined }}>{v.valorEst ? brl(v.valorEst) : "—"}</td>}
                       <td className="r num" data-r="Vendas">{int(v.vendas)}</td>
                       <td className="r num" data-r="Comissão gerada">{brl(v.comissao)}</td>
-                      <td className="r num" data-r="% da comissão" style={{ color: taxa(v) > 0.1 ? "var(--vermelho)" : undefined }}>{v.qtdEst ? pct(taxa(v)) : "0%"}</td>
+                      {vv && <td className="r num" data-r="% da comissão" style={{ color: taxa(v) > 0.1 ? "var(--vermelho)" : undefined }}>{v.qtdEst ? pct(taxa(v)) : "0%"}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -416,7 +425,7 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                     <th>Vendedor</th>
                     <th>Origem</th>
                     <th>Praça</th>
-                    <th className="r">Valor estornado</th>
+                    {vv && <th className="r">Valor estornado</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -437,7 +446,7 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
                       </td>
                       <td data-r="Origem"><span className="tag">{FONTES[l.fonte].curto}</span></td>
                       <td data-r="Praça">{rotuloPraca(chavePraca(l.filial)) || "—"}</td>
-                      <td className="r num" data-r="Valor estornado" style={{ color: "var(--roxo)", fontWeight: 600 }}>{brl(valorEst(l))}</td>
+                      {vv && <td className="r num" data-r="Valor estornado" style={{ color: "var(--roxo)", fontWeight: 600 }}>{brl(valorEst(l))}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -457,7 +466,7 @@ export default async function Estornos({ searchParams }: { searchParams: Promise
 
         <div className="rodape-info">
           <span>
-            Estorno = comissão descontada do vendedor (planilhas e Portal de Comissão da Hapvida). % da comissão = valor estornado ÷ comissão gerada no mesmo período.
+            Estorno = comissão descontada do vendedor (planilhas e Portal de Comissão da Hapvida).{vv ? " % da comissão = valor estornado ÷ comissão gerada no mesmo período." : ""}
           </span>
         </div>
       </main>
