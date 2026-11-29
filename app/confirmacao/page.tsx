@@ -268,7 +268,7 @@ export default async function Confirmacoes({ searchParams }: { searchParams: Pro
                         {titulo(c.vendedor)}
                         {mostrarSup && <div className="muted small so-pc">{titulo(c.supervisor)}</div>}
                       </td>
-                      <td data-r="Origem"><span className="tag">{c.parcela}ª parcela</span><div className="muted small">{ORIGEM_CONF[c.origem]}</div></td>
+                      <td data-r="Origem" className="orig-conf"><span className="tag">{ORIGEM_CONF[c.origem]}</span><span className="parc-num" title={`${c.parcela}ª parcela`}>{c.parcela}ª</span></td>
                       <td className="r num" data-r="Comissão">
                         {brl(c.valor)}
                         {c.pct && <div className="muted small">{c.pct}</div>}
