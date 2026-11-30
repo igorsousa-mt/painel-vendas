@@ -707,7 +707,7 @@ function montarContratos150(p150: string[][]): Contrato150[] {
 
 // ---- fotografia no Vercel Blob (servidor novo abre rápido, sem ler todas as planilhas) ----
 /** Troque a versão quando mudar o formato dos lançamentos, para um servidor novo não abrir com a fotografia antiga. */
-const SNAP_DADOS = "dados-v2";
+const SNAP_DADOS = "dados-v3";
 type SnapDados = { lancamentos: Lancamento[]; pimInfo: Lancamento[]; periciaInfo?: Lancamento[]; contratos150?: Contrato150[]; atualizadoEm: string };
 let iniciando: Promise<void> | null = null;
 async function iniciarDoSnapshot() {
