@@ -101,44 +101,39 @@ console.log("SONDA links do menu:\n   " + [...links].map(([h, t]) => `${semSessa
 const U = "/corretor/pages/cadastro/adiantamento.faces";
 const ini = process.env.ADIANT_INICIO || "26/11/2026";
 const fim = process.env.ADIANT_FIM || "29/11/2026";
-const variantes = [
-  { nome: "status vazio + Pesquisar", status: "", botao: /Pesquisar/ },
-  { nome: "status PAGO + Pesquisar", status: "1", botao: /Pesquisar/ },
-  { nome: "status PROGRAMADO + Pesquisar", status: "5", botao: /Pesquisar/ },
-  { nome: "status vazio + Exportar", status: "", botao: /Exportar/ },
-];
-for (const vt of variantes) {
-  try {
-    const r = await req(U);
-    const h = await r.text();
-    const f = campos(h, "formulario");
-    f.params.set("formulario:dataInicio", ini);
-    f.params.set("formulario:dataFim", fim);
-    f.params.set("formulario:status", vt.status);
-    const b = f.botoes.find((x) => vt.botao.test(x.valor));
-    f.params.set(b.nome, b.valor);
-    const r2 = await req(U, { method: "POST", body: f.params, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-    const ct = r2.headers.get("content-type") || "";
-    if (!/html/i.test(ct)) {
-      const buf = new Uint8Array(await r2.arrayBuffer());
-      console.log(`SONDA [${vt.nome}] -> ${r2.status} ${ct} ${buf.length} bytes`);
-      try {
-        const XLSX = await import("xlsx");
-        const wb = XLSX.read(buf, { type: "array" });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
-        console.log(`SONDA planilha ${rows.length} linhas:\n   ` + rows.slice(0, 8).map((x) => x.join(" ¦ ")).join("\n   "));
-      } catch (e) { console.log("SONDA xlsx erro " + e.message); }
-      continue;
-    }
-    const h2 = await r2.text();
-    console.log(`SONDA [${vt.nome}] -> ${r2.status} | ${texto(h2).replace(/^.*?Descontos e Acréscimos/, "").slice(0, 500)}`);
-    if (r2.status === 200) {
-      descreverForms(h2, "resultado");
-      descreverTabelas(h2, "resultado");
-      const vis = [...h2.matchAll(/<a[^>]*>[\s\S]{0,200}?<\/a>/gi)].map((m) => m[0]).filter((x) => /visualiz|detalh|lupa|fa-eye|search/i.test(x)).slice(0, 3);
-      if (vis.length) console.log("SONDA links visualizar:\n   " + vis.map((x) => semSessao(x).slice(0, 400)).join("\n   "));
-    }
-  } catch (e) {
-    console.log(`SONDA [${vt.nome}] erro ${e?.message || e}`);
-  }
+const limpar = (x) => semSessao(x).replace(/javax\.faces\.ViewState[^&"']*/g, "VS").slice(0, 1500);
+const r = await req(U);
+const h = await r.text();
+const f = campos(h, "formulario");
+f.params.set("formulario:dataInicio", ini);
+f.params.set("formulario:dataFim", fim);
+f.params.set("formulario:status", "");
+const b = f.botoes.find((x) => /Pesquisar/.test(x.valor));
+f.params.set(b.nome, b.valor);
+const r2 = await req(U, { method: "POST", body: f.params, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+const h2 = await r2.text();
+const botoes = h2.match(/<button[^>]*>/gi) || [];
+console.log(`SONDA ${botoes.length} botões; primeiros:\n   ` + botoes.slice(0, 4).map(limpar).join("\n   "));
+const tr = (h2.match(/<tr[^>]*data-ri="0"[\s\S]*?<\/tr>/i) || h2.match(/<tbody[\s\S]*?<tr[\s\S]*?<\/tr>/i) || [""])[0];
+console.log("SONDA 1ª linha html:\n   " + limpar(tr.replace(/\s+/g, " ")));
+const dialogs = [...h2.matchAll(/<div[^>]*id="([^"]+)"[^>]*class="[^"]*ui-dialog[^"]*"/gi)].map((m) => m[1]);
+console.log("SONDA dialogs: " + dialogs.join(", "));
+// clica no Visualizar da 1ª linha (ajax do PrimeFaces)
+const bt = botoes.find((x) => /onclick/i.test(x) && /data-ri|:0:|visualiz/i.test(x + tr)) || botoes[0];
+const id = attr(bt || "", "id");
+const onclick = attr(bt || "", "onclick") || "";
+const upd = (onclick.match(/u:\s*["']([^"']+)["']/) || [])[1] || dialogs[0] || "@all";
+const form = (onclick.match(/f:\s*["']([^"']+)["']/) || [])[1] || "formulario";
+console.log(`SONDA visualizar id=${id} form=${form} update=${upd} onclick=${limpar(onclick)}`);
+if (id) {
+  const fv = campos(h2, form);
+  fv.params.set("javax.faces.partial.ajax", "true");
+  fv.params.set("javax.faces.source", id);
+  fv.params.set("javax.faces.partial.execute", id);
+  fv.params.set("javax.faces.partial.render", upd);
+  fv.params.set(id, id);
+  const r3 = await req(U, { method: "POST", body: fv.params, headers: { "Content-Type": "application/x-www-form-urlencoded", "Faces-Request": "partial/ajax", "X-Requested-With": "XMLHttpRequest" } });
+  const h3 = await r3.text();
+  console.log(`SONDA visualizar -> ${r3.status} ${h3.length} chars | ${texto(h3).slice(0, 800)}`);
+  descreverTabelas(h3, "detalhe");
 }
