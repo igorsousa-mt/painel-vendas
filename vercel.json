@@ -8,6 +8,7 @@
     { "path": "/api/disparar?robo=relatorios", "schedule": "5 20 * * *" },
     { "path": "/api/disparar?robo=orcamentos", "schedule": "5 11-23 * * 1-6" },
     { "path": "/api/disparar?robo=estornos", "schedule": "47 5 * * *" },
-    { "path": "/api/disparar?robo=vencimentos", "schedule": "37 9 * * *" }
+    { "path": "/api/disparar?robo=vencimentos", "schedule": "37 9 * * *" },
+    { "path": "/api/disparar?robo=adiantamentos", "schedule": "30 13 * * *" }
   ]
 }
