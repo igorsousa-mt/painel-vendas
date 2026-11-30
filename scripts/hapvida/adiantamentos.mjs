@@ -1,12 +1,23 @@
-// Robô de adiantamentos (Portal do Corretor > Relatório > Adiantamentos).
-// Etapa 1: SONDAGEM — entra numa praça, acha a tela de adiantamentos e mostra no log como ela é
-// (campos do formulário, botões, cabeçalho da tabela e o "Visualizar"). Só LÊ o portal, não grava nada.
+// Robô de adiantamentos: entra no Portal do Corretor de cada praça (Relatório > Adiantamentos),
+// pesquisa o período, abre o "Visualizar" de cada documento e manda tudo para o painel,
+// que preenche a aba "Rascunho" da planilha "1 Parcela do Vendedor - copia". Só LÊ o portal.
 //
-// Variáveis: HAPVIDA_PRACAS (segredo), SONDAR_PRACA (opcional, padrão 194A),
-//            ADIANT_INICIO / ADIANT_FIM (dd/mm/aaaa, opcional)
+// Período: ADIANT_INICIO / ADIANT_FIM (dd/mm/aaaa). Vazio = de ontem até hoje
+// (o painel não repete documento que já está na aba, então rodar de novo não duplica).
+// Variáveis: HAPVIDA_PRACAS, PAINEL_TOKEN (segredos), SONDAR_PRACA (opcional: só uma praça)
 
+const NOMES = {
+  "194A": "RIBEIRAO PRETO", "1A58": "MINAS GERAIS", "1A5A": "NDI MINAS GERAIS", "47AA": "MANAUS", "49A8": "GOIANIA",
+  "276": "AMELS NATAL", "2762": "AMELS BELEM", "2764": "AMELS PARAUAPEBAS", "2765": "AMELS SÃO LUIS", "2766": "AMELS TERESINA",
+  "2767": "AMELS JOAO PESSOA", "2769": "AMELS MOSSORO", "2771": "AMELS CAMPINA GRANDE", "156": "AMELS MATRIZ", "9876": "VH AMELS",
+  "735": "CONCEITO", "9050": "VH CONCEITO", "1061": "JUAZEIRO", "7452": "AMELS RECIFE", "9172": "PLENITUDE",
+};
+const ORDEM = Object.keys(NOMES);
+const posPraca = (nome) => ORDEM.findIndex((k) => NOMES[k] === nome);
 const BASE = "https://www.hapvida.com.br";
+const U = "/corretor/pages/cadastro/adiantamento.faces";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
+const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
 
 function sessao() {
   const jar = new Map();
@@ -35,12 +46,13 @@ const attr = (tag, nome) => {
   const m = tag.match(new RegExp(`\\s${nome}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i"));
   return m ? (m[2] ?? m[3]).replace(/&amp;/g, "&").replace(/&quot;/g, '"') : null;
 };
-const texto = (h) => h.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
-const semSessao = (s) => s.replace(/(jsessionid|ViewState)[=:][^&"'\s;]*/gi, "$1=X");
+const texto = (h) =>
+  h.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
 
 function campos(html, formId) {
-  const ini = html.search(new RegExp(`<form[^>]*id="${formId.replace(/:/g, "\\:")}"`, "i"));
-  if (ini < 0) throw new Error(`formulário ${formId} não encontrado`);
+  const ini = html.search(new RegExp(`<form[^>]*id="${formId}"`, "i"));
+  if (ini < 0) throw new Error(`formulário ${formId} não encontrado (sessão caiu?)`);
   const trecho = html.slice(ini, html.indexOf("</form>", ini));
   const params = new URLSearchParams();
   const botoes = [];
@@ -55,107 +67,145 @@ function campos(html, formId) {
   return { params, botoes };
 }
 
-function descreverForms(html, rotulo) {
-  for (const f of html.match(/<form[\s\S]*?<\/form>/gi) || []) {
-    const id = attr(f.match(/<form[^>]*>/i)[0], "id");
-    const acao = attr(f.match(/<form[^>]*>/i)[0], "action");
-    const inputs = (f.match(/<input[^>]*>/gi) || []).map((t) => `${attr(t, "type") || "text"}:${attr(t, "name")}${attr(t, "type") === "submit" ? `="${attr(t, "value")}"` : ""}`).filter((x) => !/ViewState/i.test(x));
-    const selects = [...f.matchAll(/<select[^>]*name="([^"]+)"[^>]*>([\s\S]*?)<\/select>/gi)].map((m) => `${m[1]}[${[...m[2].matchAll(/<option[^>]*value="([^"]*)"[^>]*>([^<]*)/gi)].map((o) => o[1] + ":" + o[2].trim()).slice(0, 15).join(" | ")}]`);
-    const links = [...f.matchAll(/<a[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => `${m[1]}=${texto(m[2]).slice(0, 30)}`).slice(0, 12);
-    console.log(`SONDA ${rotulo} form id=${id} action=${semSessao(acao || "")}\n   inputs: ${inputs.join(", ")}\n   selects: ${selects.join(" ; ")}\n   links: ${links.join(" ; ")}`);
+/** Linhas (células em texto) da tabela cujo cabeçalho contém `cab`, + o id do botão de cada linha. */
+function tabela(html, cab) {
+  for (const t of html.match(/<table[\s\S]*?<\/table>/gi) || []) {
+    if (!new RegExp(cab, "i").test(texto((t.match(/<thead[\s\S]*?<\/thead>/i) || [t])[0]))) continue;
+    const corpo = (t.match(/<tbody[\s\S]*?<\/tbody>/i) || [t])[0];
+    return (corpo.match(/<tr[\s\S]*?<\/tr>/gi) || [])
+      .map((tr) => ({
+        cel: (tr.match(/<td[^>]*>[\s\S]*?<\/td>/gi) || []).map(texto),
+        botao: attr((tr.match(/<button[^>]*>/i) || [""])[0], "id"),
+      }))
+      .filter((l) => l.cel.length > 2 && !/nenhum registro/i.test(l.cel.join(" ")));
   }
-}
-function descreverTabelas(html, rotulo) {
-  for (const t of (html.match(/<table[\s\S]*?<\/table>/gi) || []).slice(0, 8)) {
-    const linhas = (t.match(/<tr[\s\S]*?<\/tr>/gi) || []).map((tr) => (tr.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/gi) || []).map((c) => texto(c).slice(0, 40)).join(" ¦ "));
-    if (linhas.length > 1) console.log(`SONDA ${rotulo} tabela (${linhas.length} linhas):\n   ` + linhas.slice(0, 6).join("\n   "));
-  }
-  // onclick / links de visualizar
-  const vis = [...html.matchAll(/<(a|input|button)[^>]*(Visualizar|visualizar|lupa|detalhe)[^>]*>/g)].map((m) => semSessao(m[0]).slice(0, 300)).slice(0, 3);
-  if (vis.length) console.log(`SONDA ${rotulo} visualizar:\n   ` + vis.join("\n   "));
+  return [];
 }
 
+const num = (s) => String(s || "").replace(/R\$\s*/i, "").trim(); // "R$ 1688,63" -> "1688,63"
+const dd = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+const chaveData = (s) => String(s).split("/").reverse().join("");
+
+async function entrar(codigo, senha) {
+  const req = sessao();
+  let html = await (await req("/corretor/login.faces")).text();
+  const login = campos(html, "login_form");
+  login.params.set("login_form:username", codigo);
+  login.params.set("login_form:password", senha);
+  if (login.botoes[0]) login.params.set(login.botoes[0].nome, login.botoes[0].valor);
+  html = await (await req("/corretor/login.faces", { method: "POST", body: login.params, headers: FORM })).text();
+  if (/login_form:password/.test(html)) throw new Error("login recusado (confira a senha da praça)");
+  return req;
+}
+
+async function pesquisar(req, ini, fim) {
+  const g = await (await req(U)).text();
+  const f = campos(g, "formulario");
+  f.params.set("formulario:dataInicio", ini);
+  f.params.set("formulario:dataFim", fim);
+  f.params.set("formulario:status", "");
+  const b = f.botoes.find((x) => /Pesquisar/i.test(x.valor));
+  f.params.set(b.nome, b.valor);
+  const h = await (await req(U, { method: "POST", body: f.params, headers: FORM })).text();
+  if (!/formulario:dataInicio/.test(h)) throw new Error("portal deu erro na pesquisa");
+  return h;
+}
+
+async function detalhe(req, hp, botao) {
+  const f = campos(hp, "formulario");
+  f.params.set("formulario:status", "");
+  f.params.set(botao, "");
+  const r = await req(U, { method: "POST", body: f.params, headers: FORM });
+  const h = await r.text();
+  if (!/detalhe_adiantamento/.test(r.urlFinal) && !/Detalhe do adiantamento/i.test(h)) return null;
+  const total = Number((texto(h).match(/Total de adiantamentos:\s*(\d+)/i) || [])[1] || 0);
+  return { linhas: tabela(h, "Cod\\.? Vendedor"), total };
+}
+
+async function coletarPraca(codigo, senha, ini, fim) {
+  const req = await entrar(codigo, senha);
+  let hp = await pesquisar(req, ini, fim);
+  const docs = tabela(hp, "N.mero documento");
+  if (/ui-paginator/i.test(hp)) console.log(`  (${codigo}: a tabela tem paginação — conferir se veio tudo)`);
+  const praca = NOMES[codigo] || codigo;
+  const esquerda = [];
+  const direita = [];
+  for (const d of docs) {
+    const [doc, , recebido, avulso, adiantado, data] = d.cel;
+    esquerda.push([doc, "CLIENTE", num(recebido), num(avulso), num(adiantado), data, praca]);
+    let det = d.botao ? await detalhe(req, hp, d.botao) : null;
+    if (!det) {
+      // a página da pesquisa "venceu": pesquisa de novo e tenta outra vez
+      hp = await pesquisar(req, ini, fim);
+      const de = tabela(hp, "N.mero documento").find((x) => x.cel[0] === doc);
+      det = de?.botao ? await detalhe(req, hp, de.botao) : null;
+    }
+    if (!det) throw new Error(`não abriu o detalhe do documento ${doc}`);
+    if (det.total && det.total !== det.linhas.length) console.log(`  (${codigo} doc ${doc}: detalhe diz ${det.total}, vieram ${det.linhas.length})`);
+    for (const l of det.linhas) {
+      const [cod, vend, , valor, dataSol, contrato, titular, repique] = l.cel;
+      direita.push([doc, praca, cod, vend, "PROGRAMADO", num(valor), dataSol, contrato, titular, repique]);
+    }
+  }
+  return { esquerda, direita };
+}
+
+// ---------- principal ----------
 const pracas = String(process.env.HAPVIDA_PRACAS || "")
   .split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
   .map((l) => { const [codigo = "", senha = ""] = l.split(";").map((x) => x.trim()); return { codigo: codigo.toUpperCase(), senha }; })
-  .filter((p) => p.codigo && p.senha);
-const p = pracas.find((x) => x.codigo === (process.env.SONDAR_PRACA || "194A")) || pracas[0];
-const req = sessao();
-
-let html = await (await req("/corretor/login.faces")).text();
-const login = campos(html, "login_form");
-login.params.set("login_form:username", p.codigo);
-login.params.set("login_form:password", p.senha);
-if (login.botoes[0]) login.params.set(login.botoes[0].nome, login.botoes[0].valor);
-let res = await req("/corretor/login.faces", { method: "POST", body: login.params, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-html = await res.text();
-if (/login_form:password/.test(html)) throw new Error("login recusado");
-console.log(`SONDA logado em ${p.codigo}; página: ${semSessao(res.urlFinal)}`);
-
-// menu: todos os links .faces e os que falam de relatório/adiantamento
-const links = new Map();
-for (const m of html.matchAll(/<a[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) links.set(m[1], texto(m[2]).slice(0, 50));
-for (const m of html.matchAll(/["'](\/corretor\/[^"'\s]+\.faces[^"'\s]*)["']/g)) if (!links.has(m[1])) links.set(m[1], "");
-console.log("SONDA links do menu:\n   " + [...links].map(([h, t]) => `${semSessao(h)} => ${t}`).join("\n   "));
-
-const U = "/corretor/pages/cadastro/adiantamento.faces";
-const ini = process.env.ADIANT_INICIO || "26/11/2026";
-const fim = process.env.ADIANT_FIM || "29/11/2026";
-const limpar = (x) => semSessao(x).replace(/javax\.faces\.ViewState[^&"']*/g, "VS").slice(0, 1500);
-const r = await req(U);
-const h = await r.text();
-const f = campos(h, "formulario");
-f.params.set("formulario:dataInicio", ini);
-f.params.set("formulario:dataFim", fim);
-f.params.set("formulario:status", "");
-const b = f.botoes.find((x) => /Pesquisar/.test(x.valor));
-f.params.set(b.nome, b.valor);
-const r2 = await req(U, { method: "POST", body: f.params, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-const h2 = await r2.text();
-const botoes = h2.match(/<button[^>]*>/gi) || [];
-console.log(`SONDA ${botoes.length} botões; primeiros:\n   ` + botoes.slice(0, 4).map(limpar).join("\n   "));
-const tr = (h2.match(/<tr[^>]*data-ri="0"[\s\S]*?<\/tr>/i) || h2.match(/<tbody[\s\S]*?<tr[\s\S]*?<\/tr>/i) || [""])[0];
-console.log("SONDA 1ª linha html:\n   " + limpar(tr.replace(/\s+/g, " ")));
-const dialogs = [...h2.matchAll(/<div[^>]*id="([^"]+)"[^>]*class="[^"]*ui-dialog[^"]*"/gi)].map((m) => m[1]);
-console.log("SONDA dialogs: " + dialogs.join(", "));
-// clica no Visualizar da 1ª linha: testa 3 jeitos (cada um com pesquisa nova)
-async function pesquisar() {
-  const g = await (await req(U)).text();
-  const ff = campos(g, "formulario");
-  ff.params.set("formulario:dataInicio", ini);
-  ff.params.set("formulario:dataFim", fim);
-  ff.params.set("formulario:status", "");
-  const bb = ff.botoes.find((x) => /Pesquisar/.test(x.valor));
-  ff.params.set(bb.nome, bb.valor);
-  return await (await req(U, { method: "POST", body: ff.params, headers: { "Content-Type": "application/x-www-form-urlencoded" } })).text();
+  .filter((p) => p.codigo && p.senha && NOMES[p.codigo])
+  .filter((p) => !process.env.SONDAR_PRACA || p.codigo === process.env.SONDAR_PRACA.toUpperCase())
+  .sort((a, b) => ORDEM.indexOf(a.codigo) - ORDEM.indexOf(b.codigo));
+if (!pracas.length) {
+  console.error("Nenhuma praça para coletar.");
+  process.exit(1);
 }
-const id = "formulario:j_idt36:0:j_idt40";
-const jeitos = [
-  { nome: "ajax execute=@all render=@all", ajax: true, exec: "@all", rend: "@all" },
-  { nome: "ajax execute=id render=@form", ajax: true, exec: id, rend: "formulario" },
-  { nome: "submit normal", ajax: false },
-];
-for (const j of jeitos) {
-  try {
-    const hp = await pesquisar();
-    const idReal = (hp.match(/<button[^>]*id="(formulario:[^"]*:0:[^"]*)"/) || [])[1] || id;
-    const fv = campos(hp, "formulario");
-    fv.params.set("formulario:status", "");
-    const hd = { "Content-Type": "application/x-www-form-urlencoded" };
-    if (j.ajax) {
-      fv.params.set("javax.faces.partial.ajax", "true");
-      fv.params.set("javax.faces.source", idReal);
-      fv.params.set("javax.faces.partial.execute", j.exec === id ? idReal : j.exec);
-      fv.params.set("javax.faces.partial.render", j.rend);
-      hd["Faces-Request"] = "partial/ajax";
+
+const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+const ini = (process.env.ADIANT_INICIO || "").trim() || dd(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1));
+const fim = (process.env.ADIANT_FIM || "").trim() || dd(hoje);
+console.log(`Adiantamentos de ${ini} a ${fim} em ${pracas.length} praças`);
+
+const resultado = { inicio: ini, fim, pracas: [], esquerda: [], direita: [] };
+for (const p of pracas) {
+  const t0 = Date.now();
+  let erro = "";
+  for (let tentativa = 1; tentativa <= 3; tentativa++) {
+    try {
+      const r = await coletarPraca(p.codigo, p.senha, ini, fim);
+      resultado.esquerda.push(...r.esquerda);
+      resultado.direita.push(...r.direita);
+      resultado.pracas.push({ codigo: p.codigo, ok: true, documentos: r.esquerda.length, linhas: r.direita.length });
+      console.log(`✔ ${p.codigo} ${NOMES[p.codigo]}: ${r.esquerda.length} documentos, ${r.direita.length} linhas de detalhe (${Math.round((Date.now() - t0) / 1000)}s)`);
+      erro = "";
+      break;
+    } catch (e) {
+      erro = String(e?.message || e);
+      console.log(`… ${p.codigo} tentativa ${tentativa}: ${erro}`);
+      if (/login recusado/.test(erro)) break;
+      if (tentativa < 3) await new Promise((ok) => setTimeout(ok, 10_000 * tentativa));
     }
-    fv.params.set(idReal, j.ajax ? idReal : "");
-    const r3 = await req(U, { method: "POST", body: fv.params, headers: hd });
-    const h3 = await r3.text();
-    console.log(`SONDA [${j.nome}] -> ${r3.status} ${semSessao(r3.urlFinal)} ${h3.length} chars | ${texto(h3).replace(/^.*?Descontos e Acréscimos/, "").slice(0, 700)}`);
-    console.log("SONDA bruto: " + limpar(h3.replace(/\s+/g, " ")).slice(0, 600));
-    descreverTabelas(h3, "detalhe");
-  } catch (e) {
-    console.log(`SONDA [${j.nome}] erro ${e?.message || e}`);
+  }
+  if (erro) {
+    resultado.pracas.push({ codigo: p.codigo, ok: false, erro });
+    console.log(`✘ ${p.codigo} ${NOMES[p.codigo]}: ${erro}`);
   }
 }
+
+// em ordem de data e, no mesmo dia, na ordem da lista de praças
+resultado.esquerda.sort((a, b) => chaveData(a[5]).localeCompare(chaveData(b[5])) || posPraca(a[6]) - posPraca(b[6]));
+resultado.direita.sort((a, b) => chaveData(a[6]).localeCompare(chaveData(b[6])) || posPraca(a[1]) - posPraca(b[1]));
+
+if (resultado.pracas.every((p) => !p.ok)) {
+  console.log("Nenhuma praça respondeu — nada enviado.");
+  process.exit(1);
+}
+const url = (process.env.PAINEL_URL || "https://amels.app") + "/api/hapvida/adiantamentos";
+const res = await fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
+  body: JSON.stringify(resultado),
+});
+console.log(`Envio ao painel: ${res.status} ${await res.text()}`);
+if (!res.ok) process.exit(1);
