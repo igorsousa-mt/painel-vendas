@@ -61,7 +61,24 @@ function filtrarVisiveis(todos: Lancamento[], s: Sessao): Lancamento[] {
   if (s.perfil === "vendedor") return dele(todos, s).filter((l) => l.fonte !== "vit_pim" && l.fonte !== "vit_ind");
   const meus = new Set(s.supervisores.map(apelidar));
   // supervisores não veem o vitalício (PIM e Individual)
-  return todos.filter((l) => meus.has(l.supervisor) && l.fonte !== "vit_pim" && l.fonte !== "vit_ind");
+  return naEquipe(todos, s, meus).filter((l) => l.fonte !== "vit_pim" && l.fonte !== "vit_ind");
+}
+
+/** Equipe do login (pelos supervisores dele), com o ajuste da aba "Ajuste de equipe":
+ *  vendedor TIRAR some; vendedor INCLUIR aparece, já com o supervisor deste login. */
+export function naEquipe<T extends { supervisor: string; vendedor?: string }>(todos: T[], s: Sessao, meus: Set<string>): T[] {
+  const tirar = new Set(s.tirarVend || []);
+  const incluir = new Set(s.incluirVend || []);
+  if (!tirar.size && !incluir.size) return todos.filter((l) => meus.has(l.supervisor));
+  const sup = [...meus][0] || "";
+  const out: T[] = [];
+  for (const l of todos) {
+    const v = norm(l.vendedor || "");
+    if (tirar.has(v)) continue;
+    if (meus.has(l.supervisor)) out.push(l);
+    else if (incluir.has(v)) out.push({ ...l, supervisor: sup });
+  }
+  return out;
 }
 
 /** Mesma regra para as outras telas (confirmação, inadimplência): só os supervisores do usuário. */
@@ -69,7 +86,7 @@ export function daEquipe<T extends { supervisor: string; codVendedor?: string; v
   if (s.perfil === "master" || s.perfil === "cobranca") return todos; // cobrança vê todas as equipes
   if (s.perfil === "vendedor") return dele(todos, s);
   const meus = new Set(s.supervisores.map(apelidar));
-  return todos.filter((l) => meus.has(l.supervisor));
+  return naEquipe(todos, s, meus);
 }
 
 /** Vendedor: só o que é dele — pelo código de vendedor OU pelo nome.
