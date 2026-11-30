@@ -118,22 +118,44 @@ const tr = (h2.match(/<tr[^>]*data-ri="0"[\s\S]*?<\/tr>/i) || h2.match(/<tbody[\
 console.log("SONDA 1ª linha html:\n   " + limpar(tr.replace(/\s+/g, " ")));
 const dialogs = [...h2.matchAll(/<div[^>]*id="([^"]+)"[^>]*class="[^"]*ui-dialog[^"]*"/gi)].map((m) => m[1]);
 console.log("SONDA dialogs: " + dialogs.join(", "));
-// clica no Visualizar da 1ª linha (ajax do PrimeFaces)
-const bt = botoes.find((x) => /onclick/i.test(x) && /data-ri|:0:|visualiz/i.test(x + tr)) || botoes[0];
-const id = attr(bt || "", "id");
-const onclick = attr(bt || "", "onclick") || "";
-const upd = (onclick.match(/u:\s*["']([^"']+)["']/) || [])[1] || dialogs[0] || "@all";
-const form = (onclick.match(/f:\s*["']([^"']+)["']/) || [])[1] || "formulario";
-console.log(`SONDA visualizar id=${id} form=${form} update=${upd} onclick=${limpar(onclick)}`);
-if (id) {
-  const fv = campos(h2, form);
-  fv.params.set("javax.faces.partial.ajax", "true");
-  fv.params.set("javax.faces.source", id);
-  fv.params.set("javax.faces.partial.execute", id);
-  fv.params.set("javax.faces.partial.render", upd);
-  fv.params.set(id, id);
-  const r3 = await req(U, { method: "POST", body: fv.params, headers: { "Content-Type": "application/x-www-form-urlencoded", "Faces-Request": "partial/ajax", "X-Requested-With": "XMLHttpRequest" } });
-  const h3 = await r3.text();
-  console.log(`SONDA visualizar -> ${r3.status} ${h3.length} chars | ${texto(h3).slice(0, 800)}`);
-  descreverTabelas(h3, "detalhe");
+// clica no Visualizar da 1ª linha: testa 3 jeitos (cada um com pesquisa nova)
+async function pesquisar() {
+  const g = await (await req(U)).text();
+  const ff = campos(g, "formulario");
+  ff.params.set("formulario:dataInicio", ini);
+  ff.params.set("formulario:dataFim", fim);
+  ff.params.set("formulario:status", "");
+  const bb = ff.botoes.find((x) => /Pesquisar/.test(x.valor));
+  ff.params.set(bb.nome, bb.valor);
+  return await (await req(U, { method: "POST", body: ff.params, headers: { "Content-Type": "application/x-www-form-urlencoded" } })).text();
+}
+const id = "formulario:j_idt36:0:j_idt40";
+const jeitos = [
+  { nome: "ajax execute=@all render=@all", ajax: true, exec: "@all", rend: "@all" },
+  { nome: "ajax execute=id render=@form", ajax: true, exec: id, rend: "formulario" },
+  { nome: "submit normal", ajax: false },
+];
+for (const j of jeitos) {
+  try {
+    const hp = await pesquisar();
+    const idReal = (hp.match(/<button[^>]*id="(formulario:[^"]*:0:[^"]*)"/) || [])[1] || id;
+    const fv = campos(hp, "formulario");
+    fv.params.set("formulario:status", "");
+    const hd = { "Content-Type": "application/x-www-form-urlencoded" };
+    if (j.ajax) {
+      fv.params.set("javax.faces.partial.ajax", "true");
+      fv.params.set("javax.faces.source", idReal);
+      fv.params.set("javax.faces.partial.execute", j.exec === id ? idReal : j.exec);
+      fv.params.set("javax.faces.partial.render", j.rend);
+      hd["Faces-Request"] = "partial/ajax";
+    }
+    fv.params.set(idReal, j.ajax ? idReal : "");
+    const r3 = await req(U, { method: "POST", body: fv.params, headers: hd });
+    const h3 = await r3.text();
+    console.log(`SONDA [${j.nome}] -> ${r3.status} ${semSessao(r3.urlFinal)} ${h3.length} chars | ${texto(h3).replace(/^.*?Descontos e Acréscimos/, "").slice(0, 700)}`);
+    console.log("SONDA bruto: " + limpar(h3.replace(/\s+/g, " ")).slice(0, 600));
+    descreverTabelas(h3, "detalhe");
+  } catch (e) {
+    console.log(`SONDA [${j.nome}] erro ${e?.message || e}`);
+  }
 }
