@@ -98,38 +98,47 @@ for (const m of html.matchAll(/<a[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) 
 for (const m of html.matchAll(/["'](\/corretor\/[^"'\s]+\.faces[^"'\s]*)["']/g)) if (!links.has(m[1])) links.set(m[1], "");
 console.log("SONDA links do menu:\n   " + [...links].map(([h, t]) => `${semSessao(h)} => ${t}`).join("\n   "));
 
-const alvos = [...links.keys()].filter((h) => /adiant/i.test(h + links.get(h)));
-const extras = ["/corretor/pages/relatorio/adiantamento.faces", "/corretor/pages/relatorio/adiantamentos.faces", "/corretor/pages/relatorios/adiantamento.faces"];
-for (const u of [...alvos, ...extras]) {
+const U = "/corretor/pages/cadastro/adiantamento.faces";
+const ini = process.env.ADIANT_INICIO || "26/11/2026";
+const fim = process.env.ADIANT_FIM || "29/11/2026";
+const variantes = [
+  { nome: "status vazio + Pesquisar", status: "", botao: /Pesquisar/ },
+  { nome: "status PAGO + Pesquisar", status: "1", botao: /Pesquisar/ },
+  { nome: "status PROGRAMADO + Pesquisar", status: "5", botao: /Pesquisar/ },
+  { nome: "status vazio + Exportar", status: "", botao: /Exportar/ },
+];
+for (const vt of variantes) {
   try {
-    const r = await req(u.startsWith("/") || u.startsWith("http") ? u : "/corretor/" + u);
+    const r = await req(U);
     const h = await r.text();
-    console.log(`SONDA GET ${semSessao(u)} -> ${r.status} ${semSessao(r.urlFinal)} | ${texto(h).slice(0, 200)}`);
-    if (r.status === 200 && /adiant/i.test(h)) {
-      descreverForms(h, "adiant");
-      descreverTabelas(h, "adiant");
-      // tenta pesquisar com o período pedido
-      const ini = process.env.ADIANT_INICIO || "26/11/2026";
-      const fim = process.env.ADIANT_FIM || "29/11/2026";
-      const fid = (h.match(/<form[^>]*id="([^"]+)"/i) || [])[1];
-      if (fid && fid !== "login_form") {
-        const f = campos(h, fid);
-        for (const k of f.params.keys()) {
-          if (/inicio|inicial|de$|dataIni/i.test(k)) f.params.set(k, ini);
-          if (/fim|final|ate$|dataFim/i.test(k)) f.params.set(k, fim);
-        }
-        const b = f.botoes.find((x) => /pesquis|buscar|consult|filtrar/i.test(x.valor)) || f.botoes[0];
-        if (b) f.params.set(b.nome, b.valor);
-        console.log(`SONDA pesquisa com: ${[...f.params.keys()].filter((k) => !/ViewState/i.test(k)).map((k) => k + "=" + f.params.get(k)).join("&")}`.replace(/[&=?]/g, " "));
-        const r2 = await req(r.urlFinal, { method: "POST", body: f.params, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-        const h2 = await r2.text();
-        console.log(`SONDA resultado: ${texto(h2).slice(0, 400)}`);
-        descreverForms(h2, "resultado");
-        descreverTabelas(h2, "resultado");
-      }
-      break;
+    const f = campos(h, "formulario");
+    f.params.set("formulario:dataInicio", ini);
+    f.params.set("formulario:dataFim", fim);
+    f.params.set("formulario:status", vt.status);
+    const b = f.botoes.find((x) => vt.botao.test(x.valor));
+    f.params.set(b.nome, b.valor);
+    const r2 = await req(U, { method: "POST", body: f.params, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+    const ct = r2.headers.get("content-type") || "";
+    if (!/html/i.test(ct)) {
+      const buf = new Uint8Array(await r2.arrayBuffer());
+      console.log(`SONDA [${vt.nome}] -> ${r2.status} ${ct} ${buf.length} bytes`);
+      try {
+        const XLSX = await import("xlsx");
+        const wb = XLSX.read(buf, { type: "array" });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
+        console.log(`SONDA planilha ${rows.length} linhas:\n   ` + rows.slice(0, 8).map((x) => x.join(" ¦ ")).join("\n   "));
+      } catch (e) { console.log("SONDA xlsx erro " + e.message); }
+      continue;
+    }
+    const h2 = await r2.text();
+    console.log(`SONDA [${vt.nome}] -> ${r2.status} | ${texto(h2).replace(/^.*?Descontos e Acréscimos/, "").slice(0, 500)}`);
+    if (r2.status === 200) {
+      descreverForms(h2, "resultado");
+      descreverTabelas(h2, "resultado");
+      const vis = [...h2.matchAll(/<a[^>]*>[\s\S]{0,200}?<\/a>/gi)].map((m) => m[0]).filter((x) => /visualiz|detalh|lupa|fa-eye|search/i.test(x)).slice(0, 3);
+      if (vis.length) console.log("SONDA links visualizar:\n   " + vis.map((x) => semSessao(x).slice(0, 400)).join("\n   "));
     }
   } catch (e) {
-    console.log(`SONDA GET ${u}: erro ${e?.message || e}`);
+    console.log(`SONDA [${vt.nome}] erro ${e?.message || e}`);
   }
 }
