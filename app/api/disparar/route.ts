@@ -12,6 +12,7 @@ const ROBOS: Record<string, string> = {
   orcamentos: "hapvida.yml",
   estornos: "hapvida-estornos.yml",
   vencimentos: "hapvida-vencimentos.yml",
+  adiantamentos: "hapvida-adiantamentos.yml",
 };
 
 export async function GET(req: Request) {
