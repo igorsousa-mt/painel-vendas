@@ -96,3 +96,30 @@ export async function garantirAba(sheetId: string, titulo: string) {
   });
   if (!r2.ok) throw new Error(`Google Sheets ${r2.status}: ${await r2.text()}`);
 }
+
+/** Grava como se fosse digitado (a planilha converte "302,08" em número e "26/11/2026" em data). */
+export async function updateRangeDigitado(sheetId: string, range: string, values: (string | number)[][]) {
+  const res = await fetch(`${BASE}/${sheetId}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`, {
+    method: "PUT",
+    headers: { ...(await authHeader()), "Content-Type": "application/json" },
+    body: JSON.stringify({ range, values }),
+  });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+}
+
+/** Garante que a aba tenha pelo menos `linhas` linhas (acrescenta no fim se faltar). */
+export async function garantirLinhas(sheetId: string, titulo: string, linhas: number) {
+  const res = await fetch(`${BASE}/${sheetId}?fields=sheets.properties(sheetId,title,gridProperties.rowCount)`, { headers: await authHeader(), cache: "no-store" });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+  const json = await res.json();
+  const aba = (json.sheets || []).find((s: { properties: { title: string } }) => s.properties.title === titulo)?.properties;
+  if (!aba) throw new Error(`aba "${titulo}" não encontrada`);
+  const falta = linhas - (aba.gridProperties?.rowCount || 0);
+  if (falta <= 0) return;
+  const r2 = await fetch(`${BASE}/${sheetId}:batchUpdate`, {
+    method: "POST",
+    headers: { ...(await authHeader()), "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: [{ appendDimension: { sheetId: aba.sheetId, dimension: "ROWS", length: falta + 50 } }] }),
+  });
+  if (!r2.ok) throw new Error(`Google Sheets ${r2.status}: ${await r2.text()}`);
+}
