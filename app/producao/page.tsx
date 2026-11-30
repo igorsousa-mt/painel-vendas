@@ -7,7 +7,7 @@ import { brl, brlCurto, int, mesBR, titulo } from "@/lib/formato";
 import { isDemo } from "@/lib/config";
 import Topo from "@/components/Topo";
 import MultiSelect from "@/components/MultiSelect";
-import { multi, um, montarLink } from "@/lib/consulta";
+import { multi, um, montarLink, naEquipe } from "@/lib/consulta";
 import AutoForm from "@/components/AutoForm";
 import { rotuloPraca, ordemPraca } from "@/lib/pracas";
 
@@ -34,7 +34,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
     const nomes = new Set(sessao.nomesVend || []);
     base = base.filter((l) => (!!l.cod && cods.has(String(l.cod).trim())) || (!!l.vendedor && nomes.has(norm(l.vendedor))));
     if (sessao.demo) base = base.map((l) => mascarar(l, l.tipo + l.mes)); // acesso de demonstração
-  } else if (!master) base = base.filter((l) => meus.has(l.supervisor));
+  } else if (!master) base = naEquipe(base, sessao, meus);
   // login de um supervisor só: não faz sentido ranking/top 3 de supervisores
   const soEquipe = !master && (eVend || meus.size <= 1);
 
