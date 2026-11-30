@@ -29,13 +29,14 @@ export const STATUS: Record<StatusKey, { label: string; cor: string; ajuda: stri
   repique: { label: "Repique", cor: "rosa", ajuda: "Repique" },
 };
 
-export type FonteKey = "ind_ne" | "pim_sp" | "pme_sp" | "ind_sp" | "vit_pim" | "vit_ind";
+export type FonteKey = "ind_ne" | "pim_ne" | "pim_sp" | "pme_sp" | "ind_sp" | "vit_pim" | "vit_ind";
 
 // na lista de lançamentos: Individual, PIM SP e Individual SP primeiro; vitalício por último
 const vitalicioPorUltimo = (f: FonteKey) => (f === "vit_pim" || f === "vit_ind" ? 1 : 0);
 
 export const FONTES: Record<FonteKey, { label: string; curto: string; grupo: string }> = {
   ind_ne: { label: "Individual – 1ª parcela", curto: "Individual", grupo: "1 Parcela do Vendedor" },
+  pim_ne: { label: "PIM", curto: "PIM", grupo: "Estornos Hapvida" }, // PIM/MPE fora de SP (hoje só nos estornos do portal)
   pim_sp: { label: "PIM SP", curto: "PIM SP", grupo: "NDI SP" },
   pme_sp: { label: "PME SP", curto: "PME SP", grupo: "NDI SP" },
   ind_sp: { label: "Individual SP", curto: "Individual SP", grupo: "NDI SP" },
@@ -432,7 +433,8 @@ export function montarEstornosHap(estornos: EstornoHap[], base: Lancamento[], pi
       if (!dono && cv) dono = { vendedor: "", codVendedor: cv, supervisor: "" };
     }
     const pim = e.tipo.includes("PIM") || e.tipo.includes("MPE");
-    const fonte: FonteKey = ref ? ref.fonte : e.codigo === "0241" ? (pim ? "pim_sp" : "ind_sp") : "ind_ne";
+    // sem lançamento: o tipo do portal (PIM HAPVIDA, MPE...) diz se é empresa; fora de SP vira "PIM", não Individual
+    const fonte: FonteKey = ref ? ref.fonte : e.codigo === "0241" ? (pim ? "pim_sp" : "ind_sp") : pim ? "pim_ne" : "ind_ne";
     const dt = e.dtCancelamento || e.dtCadastro;
     out.push({
       id: `est${i}`,
