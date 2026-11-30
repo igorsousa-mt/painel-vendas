@@ -12,7 +12,8 @@ const NOMES = {
   "2767": "AMELS JOAO PESSOA", "2769": "AMELS MOSSORO", "2771": "AMELS CAMPINA GRANDE", "156": "AMELS MATRIZ", "9876": "VH AMELS",
   "735": "CONCEITO", "9050": "VH CONCEITO", "1061": "JUAZEIRO", "7452": "AMELS RECIFE", "9172": "PLENITUDE",
 };
-const ORDEM = Object.keys(NOMES);
+// ordem da lista do controle (Object.keys põe os códigos só com números na frente, então a ordem vai escrita aqui)
+const ORDEM = ["194A", "1A58", "1A5A", "47AA", "49A8", "276", "2762", "2764", "2765", "2766", "2767", "2769", "2771", "156", "9876", "735", "9050", "1061", "7452", "9172"];
 const posPraca = (nome) => ORDEM.findIndex((k) => NOMES[k] === nome);
 const BASE = "https://www.hapvida.com.br";
 const U = "/corretor/pages/cadastro/adiantamento.faces";
