@@ -25,6 +25,8 @@ export type Usuario = {
   semEstorno?: boolean; // acesso restrito: sem os estornos
   soParcela1?: boolean; // acesso restrito: só a 1ª parcela (sem 2ª, 3ª etc.)
   demo?: boolean; // perfil "VENDEDOR DEMO": dados do vendedor com nomes, códigos e valores fictícios (apresentações)
+  tirarVend?: string[]; // aba "Ajuste de equipe": vendedores (nome normalizado) que saem da visão deste login
+  incluirVend?: string[]; // aba "Ajuste de equipe": vendedores que entram na visão deste login (de outra equipe)
 };
 export type Sessao = Omit<Usuario, "senhaHash" | "linha">;
 
@@ -218,7 +220,8 @@ export async function getSessao(): Promise<Sessao | null> {
     }
     const trocarSenha = u.trocarSenha && !payload.senhaOk;
     const r = (await restricoes()).get(u.login);
-    return { login: u.login, nome: u.demo ? VEND_DEMO.nome : u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend, ...(u.demo ? { demo: true } : {}), ...(r ? { telas: r.telas, semEstorno: r.semEstorno, soParcela1: r.soParcela1 } : {}) };
+    const aj = u.perfil === "supervisor" || u.perfil === "gerente" ? (await ajustesEquipe()).get(u.login) : undefined;
+    return { login: u.login, nome: u.demo ? VEND_DEMO.nome : u.nome, perfil: u.perfil, supervisores: u.supervisores, ativo: u.ativo, trocarSenha, codigos: u.codigos, nomesVend: u.nomesVend, ...(u.demo ? { demo: true } : {}), ...(r ? { telas: r.telas, semEstorno: r.semEstorno, soParcela1: r.soParcela1 } : {}), ...(aj ? { tirarVend: aj.tirar, incluirVend: aj.incluir } : {}) };
   } catch {
     return null;
   }
@@ -265,6 +268,34 @@ async function restricoes(): Promise<Map<string, Restricao>> {
     if (!cacheRestr) return new Map();
   }
   return cacheRestr.mapa;
+}
+
+// ---------- ajuste de equipe (aba "Ajuste de equipe" do Acessos Painel) ----------
+// A = login do supervisor/gerente, B = nome completo do vendedor (como nas vendas), C = TIRAR ou INCLUIR.
+// TIRAR: as vendas desse vendedor somem da visão desse login. INCLUIR: aparecem nela (mesmo sendo de outra equipe).
+// Não muda nada nas planilhas nem nos outros acessos.
+const ABA_AJUSTE = "Ajuste de equipe";
+let cacheAjuste: { mapa: Map<string, { tirar: string[]; incluir: string[] }>; em: number } | null = null;
+async function ajustesEquipe() {
+  if (isDemo || !config.acessosSheetId) return new Map<string, { tirar: string[]; incluir: string[] }>();
+  if (cacheAjuste && Date.now() - cacheAjuste.em < 5 * 60_000) return cacheAjuste.mapa;
+  try {
+    const [rows] = await batchGet(config.acessosSheetId, [`'${ABA_AJUSTE}'!A2:C`]);
+    const mapa = new Map<string, { tirar: string[]; incluir: string[] }>();
+    for (const r of rows) {
+      const login = String(r[0] || "").trim().toLowerCase();
+      const vend = norm(r[1] || "");
+      if (!login || !vend) continue;
+      const a = mapa.get(login) || { tirar: [], incluir: [] };
+      (/INCLU/.test(norm(r[2] || "")) ? a.incluir : a.tirar).push(vend);
+      mapa.set(login, a);
+    }
+    cacheAjuste = { mapa, em: Date.now() };
+  } catch {
+    // aba ainda não existe (ou falhou a leitura): sem ajustes
+    if (!cacheAjuste) cacheAjuste = { mapa: new Map(), em: Date.now() };
+  }
+  return cacheAjuste.mapa;
 }
 
 export function podeVer(s: Sessao, t: Tela) {
