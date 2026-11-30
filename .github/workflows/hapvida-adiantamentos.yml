@@ -1,0 +1,42 @@
+name: Hapvida - adiantamentos
+
+on:
+  workflow_dispatch:
+    inputs:
+      inicio:
+        description: "Data inicial (dd/mm/aaaa) — vazio = hoje"
+        required: false
+        default: ""
+      fim:
+        description: "Data final (dd/mm/aaaa) — vazio = hoje"
+        required: false
+        default: ""
+      praca:
+        description: "Só uma praça (código), para teste"
+        required: false
+        default: ""
+
+concurrency:
+  group: hapvida
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: scripts/hapvida
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node adiantamentos.mjs
+        env:
+          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          ADIANT_INICIO: ${{ inputs.inicio }}
+          ADIANT_FIM: ${{ inputs.fim }}
+          SONDAR_PRACA: ${{ inputs.praca }}
