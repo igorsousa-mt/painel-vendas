@@ -137,6 +137,9 @@ export default async function Producao({ searchParams }: { searchParams: Promise
               <MultiSelect name="ano" opcoes={(anos.length ? anos : [anoRef]).map((a) => ({ valor: a, rotulo: a }))} marcados={anosF} todos="Todos os anos" nenhum={anoRef} /></div>
             <div><label>Mês</label>
               <MultiSelect name="mes" opcoes={MESES.map((n, i) => ({ valor: String(i + 1), rotulo: n }))} marcados={mesesSel.map(String)} todos="Ano inteiro" /></div>
+            {/* praça: também para o vendedor (só as praças em que ele vendeu) */}
+            <div><label>Praça</label>
+              <MultiSelect name="praca" opcoes={opcoes("praca", (l) => l.praca).sort(ordemPraca).map((o) => ({ valor: o, rotulo: rotuloPraca(o) }))} marcados={f.praca} todos="Todas" /></div>
             {!eVend && (<>
             <div><label>Classificação</label>
               <MultiSelect name="classificacao" opcoes={opcoes("classificacao", (l) => l.classificacao).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.classificacao} /></div>
@@ -144,8 +147,6 @@ export default async function Producao({ searchParams }: { searchParams: Promise
               <div><label>Supervisor</label>
                 <MultiSelect name="supervisor" opcoes={opcoes("supervisor", (l) => l.supervisor).map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.supervisor} /></div>
             )}
-            <div><label>Praça</label>
-              <MultiSelect name="praca" opcoes={opcoes("praca", (l) => l.praca).sort(ordemPraca).map((o) => ({ valor: o, rotulo: rotuloPraca(o) }))} marcados={f.praca} todos="Todas" /></div>
             <div><label>Vendedor</label>
               <MultiSelect name="vendedor" opcoes={vendOpcoes.map((o) => ({ valor: o, rotulo: titulo(o) }))} marcados={f.vendedor} vazio="Escolha um supervisor para listar os vendedores" /></div>
             </>)}
