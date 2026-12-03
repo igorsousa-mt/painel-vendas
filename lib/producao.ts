@@ -10,6 +10,7 @@ export type LinhaProd = {
   tipo: Tipo;
   cod: string;
   vendedor: string;
+  nomeBase?: string; // grafia original, quando o nome foi unificado
   supervisor: string;
   praca: string;
   classificacao: string;
@@ -85,7 +86,65 @@ async function carregar(): Promise<Cache> {
   add(ind, "ind");
   add(emp, "pim");
   add(pme, "pme");
+  unificarNomes(linhas, vend);
   return { linhas, vend, em: new Date(), erros };
+}
+
+// O mesmo vendedor às vezes vem escrito de jeitos diferentes nas bases (acento,
+// "Caua"/"Cauã", "Sousa"/"Souza", sobrenome a mais) e aparecia duas vezes no ranking.
+// Junta: (1) nomes iguais sem acento; (2) nomes parecidos com o MESMO código de vendedor
+// (≥3 palavras e um é o outro com sobrenome a mais, ou ≥90% iguais). O nome exibido é o da
+// TABELA VENDEDORES, se houver; senão a grafia mais usada.
+function parecidos(a: string, b: string) {
+  const wa = a.split(" "), wb = b.split(" ");
+  if (Math.min(wa.length, wb.length) < 3) return false;
+  const [c, l] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  if (c.every((w, i) => l[i] === w)) return true;
+  // semelhança (2·iguais/total) pela maior subsequência comum de letras
+  const m = a.length, n = b.length;
+  let ant = new Array(n + 1).fill(0);
+  for (let i = 1; i <= m; i++) {
+    const at = new Array(n + 1).fill(0);
+    for (let j = 1; j <= n; j++) at[j] = a[i - 1] === b[j - 1] ? ant[j - 1] + 1 : Math.max(ant[j], at[j - 1]);
+    ant = at;
+  }
+  return (2 * ant[n]) / (m + n) >= 0.9;
+}
+function unificarNomes(linhas: LinhaProd[], vend: Map<string, InfoVendedor>) {
+  const pai = new Map<string, string>();
+  const raiz = (k: string): string => { const p = pai.get(k) ?? k; if (p === k) return k; const r = raiz(p); pai.set(k, r); return r; };
+  const unir = (a: string, b: string) => { const ra = raiz(a), rb = raiz(b); if (ra !== rb) pai.set(ra, rb); };
+  const porCod = new Map<string, Set<string>>();
+  const grafias = new Map<string, Map<string, number>>();
+  for (const l of linhas) {
+    if (!l.vendedor) continue;
+    const k = norm(l.vendedor);
+    if (!porCod.has(l.cod)) porCod.set(l.cod, new Set());
+    porCod.get(l.cod)!.add(k);
+    if (!grafias.has(k)) grafias.set(k, new Map());
+    const g = grafias.get(k)!;
+    g.set(l.vendedor, (g.get(l.vendedor) || 0) + 1);
+  }
+  for (const ks of porCod.values()) {
+    const arr = [...ks];
+    for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) if (parecidos(arr[i], arr[j])) unir(arr[i], arr[j]);
+  }
+  // nome oficial (TABELA VENDEDORES) por chave
+  const oficial = new Map<string, string>();
+  for (const v of vend.values()) if (v.nome) oficial.set(norm(v.nome), v.nome);
+  const grupo = new Map<string, string[]>();
+  for (const k of grafias.keys()) { const r = raiz(k); if (!grupo.has(r)) grupo.set(r, []); grupo.get(r)!.push(k); }
+  const exibir = new Map<string, string>();
+  for (const ks of grupo.values()) {
+    if (ks.length === 1 && grafias.get(ks[0])!.size === 1) continue; // nada a juntar
+    let nome = ks.map((k) => oficial.get(k)).find(Boolean) || "";
+    if (!nome) {
+      let melhor = 0;
+      for (const k of ks) for (const [g, q] of grafias.get(k)!) if (q > melhor) { melhor = q; nome = g; }
+    }
+    for (const k of ks) exibir.set(k, nome);
+  }
+  if (exibir.size) for (const l of linhas) { const n = l.vendedor && exibir.get(norm(l.vendedor)); if (n && n !== l.vendedor) { l.nomeBase = l.vendedor; l.vendedor = n; } }
 }
 
 // ---- fotografia no Vercel Blob (servidor novo abre rápido) ----
@@ -96,6 +155,7 @@ async function iniciarDoSnapshot() {
   if (!iniciando)
     iniciando = (async () => {
       const s = await lerSnapshot<SnapProd>("producao");
+      if (s?.linhas?.length && !cache) unificarNomes(s.linhas, new Map(s.vend));
       if (s?.linhas?.length && !cache) cache = { linhas: s.linhas, vend: new Map(s.vend), em: new Date(s.em), erros: [] };
     })().finally(() => (iniciando = null));
   await iniciando;
