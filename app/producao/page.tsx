@@ -32,7 +32,7 @@ export default async function Producao({ searchParams }: { searchParams: Promise
   if (eVend) {
     const cods = new Set((sessao.codigos || []).map((c) => c.trim()));
     const nomes = new Set(sessao.nomesVend || []);
-    base = base.filter((l) => (!!l.cod && cods.has(String(l.cod).trim())) || (!!l.vendedor && nomes.has(norm(l.vendedor))));
+    base = base.filter((l) => (!!l.cod && cods.has(String(l.cod).trim())) || (!!l.vendedor && nomes.has(norm(l.vendedor))) || (!!l.nomeBase && nomes.has(norm(l.nomeBase))));
     if (sessao.demo) base = base.map((l) => mascarar(l, l.tipo + l.mes)); // acesso de demonstração
   } else if (!master) base = naEquipe(base, sessao, meus);
   // login de um supervisor só: não faz sentido ranking/top 3 de supervisores
