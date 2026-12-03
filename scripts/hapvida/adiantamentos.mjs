@@ -2,7 +2,7 @@
 // pesquisa o período, abre o "Visualizar" de cada documento e manda tudo para o painel,
 // que preenche a aba "Rascunho" da planilha "1 Parcela do Vendedor - copia". Só LÊ o portal.
 //
-// Período: ADIANT_INICIO / ADIANT_FIM (dd/mm/aaaa). Vazio = de ontem até hoje
+// Período: ADIANT_INICIO / ADIANT_FIM (dd/mm/aaaa). Vazio = só hoje
 // (o painel não repete documento que já está na aba, então rodar de novo não duplica).
 // Variáveis: HAPVIDA_PRACAS, PAINEL_TOKEN (segredos), SONDAR_PRACA (opcional: só uma praça)
 
@@ -164,7 +164,7 @@ if (!pracas.length) {
 }
 
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-const ini = (process.env.ADIANT_INICIO || "").trim() || dd(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1));
+const ini = (process.env.ADIANT_INICIO || "").trim() || dd(hoje); // só o dia (ontem já foi realocado à mão)
 const fim = (process.env.ADIANT_FIM || "").trim() || dd(hoje);
 console.log(`Adiantamentos de ${ini} a ${fim} em ${pracas.length} praças`);
 
