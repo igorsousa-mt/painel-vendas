@@ -51,7 +51,8 @@ export async function POST(req: Request) {
           if (!v[c] || norm(v[c]) === norm(atual[c])) continue; // vazio no portal não apaga o que está na planilha
           atualizacoes.push({ range: `'${aba}'!${COLS[c]}${lin}`, values: [[v[c]]] });
           if (c === 9) mudancas.push(`${n}: ${atual[c] || "(vazio)"} → ${v[c]}`);
-          else outras.push(`${n} ${COLS[c]}: ${atual[c] || "(vazio)"} → ${v[c]}`);
+          // sem dados pessoais (o log do robô é público): só o orçamento e a coluna
+          else outras.push(`${n}:${COLS[c]}`);
         }
       } else if (inserir && !IGNORAR.test(v[9])) novas.push(v);
     }
