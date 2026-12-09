@@ -110,17 +110,49 @@ const inicio = process.env.INICIO || dd(new Date(hoje.getFullYear(), hoje.getMon
 const fim = process.env.FIM || dd(hoje);
 console.log(`Auditoria: orçamentos de ${inicio} a ${fim} · praças ${pracas.map((p) => p.codigo).join(", ")}`);
 
+// ATUALIZAR_DIAS=30 → pesquisa os últimos N dias só para atualizar status de quem já está na planilha (não inclui novos)
+const ATUALIZAR = Number(process.env.ATUALIZAR_DIAS || 0);
+const ini = ATUALIZAR ? dd(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - ATUALIZAR)) : inicio;
+if (ATUALIZAR) console.log(`Modo atualização: ${ini} a ${fim} (sem incluir novos)`);
 const mascara = (v) => String(v).replace(/[A-Za-zÀ-ú]/g, "a").replace(/\d/g, "9").slice(0, 30);
+const linhas = [];
+const falhas = [];
 for (const p of pracas) {
-  try {
-    const r = await exportar(p.codigo, p.senha, inicio, fim);
-    console.log(`\n== ${p.codigo}: ${r.total} orçamentos`);
-    if (!r.rows.length) continue;
-    console.log("colunas:", r.cab.map((c, i) => `${i}:${c}`).join(" | "));
-    console.log("formato (1ª linha, mascarada):", r.rows[0].map((v, i) => `${i}:${mascara(v)}`).join(" | "));
-    const iSt = r.cab.findIndex((c) => /^STATUS/i.test(c));
-    const cont = {};
-    for (const row of r.rows) { const st = String(row[iSt] || "").replace(/\s*\d{2}\/\d{2}\/\d{4}.*$/, "").trim(); cont[st] = (cont[st] || 0) + 1; }
-    console.log("status:", JSON.stringify(cont));
-  } catch (e) { console.log(`✘ ${p.codigo}: ${e.message}`); }
+  let erro = "";
+  for (let t = 1; t <= 3; t++) {
+    try {
+      const r = await exportar(p.codigo, p.senha, ini, fim);
+      if (process.env.PROBE) {
+        console.log(`\n== ${p.codigo}: ${r.total} orçamentos`);
+        if (r.rows.length) {
+          console.log("colunas:", r.cab.map((c, i) => `${i}:${c}`).join(" | "));
+          console.log("formato (1ª linha, mascarada):", r.rows[0].map((v, i) => `${i}:${mascara(v)}`).join(" | "));
+        }
+      }
+      if (r.rows.length && !/^OR[ÇC]AMENTO/i.test(r.cab[0])) throw new Error(`colunas inesperadas: ${r.cab.join(" | ")}`);
+      const st = {};
+      for (const row of r.rows) { const s = String(row[9] || "").replace(/\s*\d{2}\/\d{2}\/\d{2,4}.*$/, "").trim(); st[s] = (st[s] || 0) + 1; }
+      console.log(`✔ ${p.codigo}: ${r.rows.length} orçamentos · ${JSON.stringify(st)}`);
+      linhas.push(...r.rows.map((row) => row.slice(0, 17).map((c) => String(c ?? "").trim())));
+      erro = "";
+      break;
+    } catch (e) {
+      erro = String(e?.message || e);
+      if (/login recusado/.test(erro)) break;
+      if (t < 3) await new Promise((ok) => setTimeout(ok, 10000));
+    }
+  }
+  if (erro) { falhas.push(`${p.codigo}: ${erro}`); console.log(`✘ ${p.codigo}: ${erro}`); }
 }
+if (process.env.PROBE) process.exit(0);
+if (!linhas.length && falhas.length === pracas.length) { console.log("Nenhuma praça respondeu — nada enviado."); process.exit(1); }
+
+const url = (process.env.PAINEL_URL || "https://amels.app") + "/api/hapvida/auditoria";
+const res = await fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
+  body: JSON.stringify({ linhas, inserir: !ATUALIZAR, simular: !!process.env.SIMULAR }),
+});
+const txt = await res.text();
+console.log(`Planilha: ${res.status} ${txt.slice(0, 3000)}`);
+if (!res.ok || falhas.length) process.exit(1);

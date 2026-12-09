@@ -123,3 +123,40 @@ export async function garantirLinhas(sheetId: string, titulo: string, linhas: nu
   });
   if (!r2.ok) throw new Error(`Google Sheets ${r2.status}: ${await r2.text()}`);
 }
+
+/** Várias faixas de uma vez, como se fosse digitado. */
+export async function batchUpdateDigitado(sheetId: string, data: { range: string; values: (string | number)[][] }[]) {
+  if (!data.length) return;
+  const res = await fetch(`${BASE}/${sheetId}/values:batchUpdate`, {
+    method: "POST",
+    headers: { ...(await authHeader()), "Content-Type": "application/json" },
+    body: JSON.stringify({ valueInputOption: "USER_ENTERED", data }),
+  });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+}
+
+/** Lê fórmulas (como estão escritas) de uma faixa. */
+export async function lerFormulas(sheetId: string, range: string): Promise<string[][]> {
+  const qs = new URLSearchParams({ valueRenderOption: "FORMULA" });
+  const res = await fetch(`${BASE}/${sheetId}/values/${encodeURIComponent(range)}?${qs}`, { headers: await authHeader(), cache: "no-store" });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+  return ((await res.json()).values || []) as string[][];
+}
+
+/** Copia a formatação de uma linha (1-based) para um bloco de linhas abaixo. */
+export async function copiarFormatoLinha(sheetId: string, titulo: string, origem: number, de: number, ate: number) {
+  const res = await fetch(`${BASE}/${sheetId}?fields=sheets.properties(sheetId,title)`, { headers: await authHeader(), cache: "no-store" });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+  const aba = ((await res.json()).sheets || []).find((s: { properties: { title: string } }) => s.properties.title === titulo)?.properties;
+  if (!aba) throw new Error(`aba "${titulo}" não encontrada`);
+  const r2 = await fetch(`${BASE}/${sheetId}:batchUpdate`, {
+    method: "POST",
+    headers: { ...(await authHeader()), "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: [{ copyPaste: {
+      source: { sheetId: aba.sheetId, startRowIndex: origem - 1, endRowIndex: origem },
+      destination: { sheetId: aba.sheetId, startRowIndex: de - 1, endRowIndex: ate },
+      pasteType: "PASTE_FORMAT",
+    } }] }),
+  });
+  if (!r2.ok) throw new Error(`Google Sheets ${r2.status}: ${await r2.text()}`);
+}

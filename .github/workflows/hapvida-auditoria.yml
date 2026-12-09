@@ -6,7 +6,14 @@ on:
       probe:
         description: "Só mostrar colunas e status (não grava)"
         type: boolean
-        default: true
+        default: false
+      simular:
+        description: "Simular (mostra o que faria, sem gravar)"
+        type: boolean
+        default: false
+      atualizar_dias:
+        description: "Só atualizar status dos últimos N dias (vazio = rotina diária: ontem e hoje)"
+        default: ""
       inicio:
         description: "Data início (dd/mm/aaaa) — vazio = ontem"
         default: ""
@@ -36,5 +43,7 @@ jobs:
           HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
           PROBE: ${{ inputs.probe && '1' || '' }}
+          SIMULAR: ${{ inputs.simular && '1' || '' }}
+          ATUALIZAR_DIAS: ${{ inputs.atualizar_dias }}
           INICIO: ${{ inputs.inicio }}
           FIM: ${{ inputs.fim }}
