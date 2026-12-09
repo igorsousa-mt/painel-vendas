@@ -55,7 +55,10 @@ export async function POST(req: Request) {
           // sem dados pessoais (o log do robô é público): só o orçamento e a coluna
           else outras.push(`${n}:${COLS[c]}`);
         }
-      } else if (inserir && !IGNORAR.test(v[9])) novas.push(v);
+      } else if (inserir && !IGNORAR.test(v[9])) {
+        if (/^[\d.]*,\d{1,2}$/.test(v[12])) v[12] = `R$ ${v[12]}`; // valor no mesmo formato das linhas antigas
+        novas.push(v);
+      }
     }
 
     let primeiraNova = 0;
