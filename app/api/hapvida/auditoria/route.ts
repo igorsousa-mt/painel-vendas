@@ -36,6 +36,7 @@ export async function POST(req: Request) {
 
     const atualizacoes: { range: string; values: string[][] }[] = [];
     const mudancas: string[] = [];
+    const outras: string[] = [];
     const novas: string[][] = [];
     const vistos = new Set<string>();
     for (const l of linhas) {
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
           if (!v[c] || norm(v[c]) === norm(atual[c])) continue; // vazio no portal não apaga o que está na planilha
           atualizacoes.push({ range: `'${aba}'!${COLS[c]}${lin}`, values: [[v[c]]] });
           if (c === 9) mudancas.push(`${n}: ${atual[c] || "(vazio)"} → ${v[c]}`);
+          else outras.push(`${n} ${COLS[c]}: ${atual[c] || "(vazio)"} → ${v[c]}`);
         }
       } else if (inserir && !IGNORAR.test(v[9])) novas.push(v);
     }
@@ -77,7 +79,7 @@ export async function POST(req: Request) {
         ultima += novas.length;
       }
     }
-    return NextResponse.json({ ok: true, simulado: !!body.simular, novos: novas.length, celulasAtualizadas: atualizacoes.length, statusMudou: mudancas, primeiraNova });
+    return NextResponse.json({ ok: true, simulado: !!body.simular, novos: novas.length, celulasAtualizadas: atualizacoes.length, statusMudou: mudancas, outrasMudancas: outras, primeiraNova });
   } catch (e) {
     console.error("Falha gravando auditoria:", e);
     return NextResponse.json({ erro: String(e) }, { status: 500 });
