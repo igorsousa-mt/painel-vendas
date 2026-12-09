@@ -1,6 +1,9 @@
 name: Hapvida - planilha auditoria
 
 on:
+  # todo dia às 8h (Brasília) — 11h UTC
+  schedule:
+    - cron: "0 11 * * *"
   workflow_dispatch:
     inputs:
       probe:

@@ -56,7 +56,8 @@ export async function POST(req: Request) {
           else outras.push(`${n}:${COLS[c]}`);
         }
       } else if (inserir && !IGNORAR.test(v[9])) {
-        if (/^[\d.]*,\d{1,2}$/.test(v[12])) v[12] = `R$ ${v[12]}`; // valor no mesmo formato das linhas antigas
+        // valor no mesmo formato das linhas antigas ("R$ 1.509,24")
+        if (/^[\d.]*,\d{1,2}$/.test(v[12])) v[12] = `R$ ${Number(v[12].replace(/\./g, "").replace(",", ".")).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         novas.push(v);
       }
     }
