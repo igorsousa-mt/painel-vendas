@@ -15,6 +15,7 @@ const IGNORAR = /^(CANCELADO|EM DIGITA)/i;
 // compara sem se importar com formatação (R$, pontos, zeros à esquerda, acentos)
 const norm = (v: unknown) => {
   let s = String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/R\$|\s+/g, "");
+  if (/^[\d.]*,\d{1,2}$/.test(s)) return String(Number(s.replace(/\./g, "").replace(",", "."))); // valor: 453,6 = R$ 453,60
   if (/^[\d.,]+$/.test(s)) s = s.replace(/\./g, "").replace(/^0+(?=\d)/, "");
   return s;
 };
