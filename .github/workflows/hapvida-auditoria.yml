@@ -1,0 +1,40 @@
+name: Hapvida - planilha auditoria
+
+on:
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "Só mostrar colunas e status (não grava)"
+        type: boolean
+        default: true
+      inicio:
+        description: "Data início (dd/mm/aaaa) — vazio = ontem"
+        default: ""
+      fim:
+        description: "Data fim (dd/mm/aaaa) — vazio = hoje"
+        default: ""
+
+concurrency:
+  group: hapvida
+  cancel-in-progress: false
+
+jobs:
+  auditoria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: scripts/hapvida
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node auditoria.mjs
+        env:
+          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          PROBE: ${{ inputs.probe && '1' || '' }}
+          INICIO: ${{ inputs.inicio }}
+          FIM: ${{ inputs.fim }}
