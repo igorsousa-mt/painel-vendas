@@ -3,6 +3,7 @@
 // da 2ª à 6ª parcela, e manda as matrículas (= nº da proposta) confirmadas para o painel, que marca "PG"
 // na coluna da parcela (SEGUNDA, TERCEIRA…) da planilha certa:
 //   0241 e 194A → COBRANÇAS IND SÃO PAULO (aba BASE SP) · 156, 735, 9050 e 9876 → COBRANÇAS (aba CONFIRMAÇÃO).
+// Para cada parcela olha só os dois meses de venda que a cobrança trabalha (antecipada e confirmada) e só troca NP por PG.
 // Só LÊ o portal. PROBE=1 → só mostra contagens (não envia nada).
 const PRACAS_COBRANCA = ["156", "735", "9050", "9876", "0241", "194A"];
 const BASE = "https://www.hapvida.com.br/pls/webhap/";
@@ -114,11 +115,20 @@ const pracas = String(process.env.HAPVIDA_PRACAS || "").split(/\r?\n/).map((l) =
   .map((l) => { const [codigo = "", senha = "", senhaRel = ""] = l.split(";").map((x) => x.trim()); return { codigo: codigo.toUpperCase(), senha: senhaRel || senha }; })
   .filter((p) => PRACAS_COBRANCA.includes(p.codigo) && p.senha);
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-// vendas dos últimos MESES meses (a 6ª parcela de uma venda de 6 meses atrás ainda pode estar sendo paga)
-const MESES = Number(process.env.MESES || 12);
-const inicio = process.env.INICIO || dd(new Date(hoje.getFullYear(), hoje.getMonth() - MESES, 1));
-const fim = dd(hoje);
-console.log(`Cobranças: vendas de ${inicio} a ${fim} · parcelas 2ª a 6ª · praças ${pracas.map((p) => p.codigo).join(", ")}`);
+// Como a cobrança trabalha: a parcela N é vista em dois meses de venda —
+//   antecipada = vendas de N-1 meses atrás · confirmada = vendas de N meses atrás
+// (ex.: em dezembro, a 2ª antecipada é de novembro e a 2ª confirmada é de outubro).
+const mesAtras = (n) => new Date(hoje.getFullYear(), hoje.getMonth() - n, 1);
+const consultas = []; // { parc, tipo, mes, inicio, fim }
+for (const parc of [2, 3, 4, 5, 6]) {
+  for (const [tipo, n] of [["antecipada", parc - 1], ["confirmada", parc]]) {
+    const ini = mesAtras(n);
+    const fimMes = new Date(ini.getFullYear(), ini.getMonth() + 1, 0);
+    consultas.push({ parc, tipo, mes: ym(ini), inicio: dd(ini), fim: dd(fimMes) });
+  }
+}
+console.log(`Cobranças · praças ${pracas.map((p) => p.codigo).join(", ")}`);
+for (const c of consultas) console.log(`  ${c.parc}ª ${c.tipo}: vendas de ${c.mes}`);
 
 const confirmados = []; // [praça, parcela, matrícula]
 const falhas = [];
@@ -130,10 +140,10 @@ for (const p of pracas) {
       const sess = await login(p.codigo, p.senha);
       const cont = {};
       const lista = [];
-      for (const parc of [2, 3, 4, 5, 6]) {
-        const m = await confirmadas(sess, p.codigo, parc, inicio, fim);
-        cont[`${parc}ª`] = m.size;
-        for (const mat of m) lista.push([p.codigo, parc, mat]);
+      for (const c of consultas) {
+        const m = await confirmadas(sess, p.codigo, c.parc, c.inicio, c.fim);
+        cont[`${c.parc}ª ${c.tipo.slice(0, 4)}`] = m.size;
+        for (const mat of m) lista.push([p.codigo, c.parc, mat, c.mes]);
       }
       confirmados.push(...lista);
       console.log(`✔ ${p.codigo}: ${JSON.stringify(cont)} (${Math.round((Date.now() - t0) / 1000)}s${t > 1 ? `, na ${t}ª tentativa` : ""})`);
@@ -158,11 +168,11 @@ const url = (process.env.PAINEL_URL || "https://amels.app") + "/api/hapvida/cobr
 const res = await fetch(url, {
   method: "POST",
   headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
-  body: JSON.stringify({ confirmados, pracasOk: pracas.map((p) => p.codigo).filter((c) => !falhas.includes(c)), simular: !!process.env.SIMULAR }),
+  body: JSON.stringify({ confirmados, meses: consultas.map((c) => [c.parc, c.mes]), pracasOk: pracas.map((p) => p.codigo).filter((c) => !falhas.includes(c)), simular: !!process.env.SIMULAR }),
 });
 const txt = await res.text();
 let j = {};
 try { j = JSON.parse(txt); } catch {}
 if (!res.ok) console.log(`Planilhas: ${res.status} ${txt.slice(0, 500)}`);
-for (const r of j.planilhas || []) console.log(`Planilha ${r.nome}${j.simulado ? " (SIMULAÇÃO — nada gravado)" : ""}: ${r.marcados} marcados como PG · ${JSON.stringify(r.porParcela)} · estavam: ${JSON.stringify(r.valoresAntes)}${r.erro ? ` · erro: ${r.erro}` : ""}`);
+for (const r of j.planilhas || []) console.log(`Planilha ${r.nome}${j.simulado ? " (SIMULAÇÃO — nada gravado)" : ""}: ${r.marcados} marcados como PG · ${JSON.stringify(r.porParcela)} · estavam: ${JSON.stringify(r.valoresAntes)} · linhas nos meses: ${JSON.stringify(r.linhasNoMes)}${r.erro ? ` · erro: ${r.erro}` : ""}`);
 if (!res.ok || falhas.length) process.exit(1);
