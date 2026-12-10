@@ -42,6 +42,14 @@
     {
       "path": "/api/disparar?robo=auditoria",
       "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=cobrancas",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=cobrancas",
+      "schedule": "0 20 * * *"
     }
   ]
 }
