@@ -1,14 +1,47 @@
 {
-  "regions": ["gru1"],
+  "regions": [
+    "gru1"
+  ],
   "crons": [
-    { "path": "/api/aquecer", "schedule": "*/5 9-23 * * *" },
-    { "path": "/api/aquecer", "schedule": "*/5 0-1 * * *" },
-    { "path": "/api/aquecer", "schedule": "0 2-8 * * *" },
-    { "path": "/api/disparar?robo=relatorios", "schedule": "5 12 * * *" },
-    { "path": "/api/disparar?robo=relatorios", "schedule": "5 20 * * *" },
-    { "path": "/api/disparar?robo=orcamentos", "schedule": "5 11-23 * * 1-6" },
-    { "path": "/api/disparar?robo=estornos", "schedule": "47 5 * * *" },
-    { "path": "/api/disparar?robo=vencimentos", "schedule": "37 9 * * *" },
-    { "path": "/api/disparar?robo=adiantamentos", "schedule": "30 13 * * *" }
+    {
+      "path": "/api/aquecer",
+      "schedule": "*/5 9-23 * * *"
+    },
+    {
+      "path": "/api/aquecer",
+      "schedule": "*/5 0-1 * * *"
+    },
+    {
+      "path": "/api/aquecer",
+      "schedule": "0 2-8 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=relatorios",
+      "schedule": "5 12 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=relatorios",
+      "schedule": "5 20 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=orcamentos",
+      "schedule": "5 11-23 * * 1-6"
+    },
+    {
+      "path": "/api/disparar?robo=estornos",
+      "schedule": "47 5 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=vencimentos",
+      "schedule": "37 9 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=adiantamentos",
+      "schedule": "30 13 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=auditoria",
+      "schedule": "0 11 * * *"
+    }
   ]
 }

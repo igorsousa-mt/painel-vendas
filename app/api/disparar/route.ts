@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 const REPO = "igorsousa-mt/painel-vendas";
 const ROBOS: Record<string, string> = {
   relatorios: "hapvida-relatorios.yml",
+  auditoria: "hapvida-auditoria.yml",
   orcamentos: "hapvida.yml",
   estornos: "hapvida-estornos.yml",
   vencimentos: "hapvida-vencimentos.yml",

@@ -1,9 +1,7 @@
 name: Hapvida - planilha auditoria
 
 on:
-  # todo dia às 8h (Brasília) — 11h UTC
-  schedule:
-    - cron: "0 11 * * *"
+  # disparado todo dia às 8h (Brasília) pelo cron da Vercel (/api/disparar?robo=auditoria)
   workflow_dispatch:
     inputs:
       probe:
