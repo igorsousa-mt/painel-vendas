@@ -115,7 +115,7 @@ const pracas = String(process.env.HAPVIDA_PRACAS || "").split(/\r?\n/).map((l) =
   .filter((p) => PRACAS_COBRANCA.includes(p.codigo) && p.senha);
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
 // vendas dos últimos MESES meses (a 6ª parcela de uma venda de 6 meses atrás ainda pode estar sendo paga)
-const MESES = Number(process.env.MESES || 8);
+const MESES = Number(process.env.MESES || 12);
 const inicio = process.env.INICIO || dd(new Date(hoje.getFullYear(), hoje.getMonth() - MESES, 1));
 const fim = dd(hoje);
 console.log(`Cobranças: vendas de ${inicio} a ${fim} · parcelas 2ª a 6ª · praças ${pracas.map((p) => p.codigo).join(", ")}`);
@@ -164,5 +164,5 @@ const txt = await res.text();
 let j = {};
 try { j = JSON.parse(txt); } catch {}
 if (!res.ok) console.log(`Planilhas: ${res.status} ${txt.slice(0, 500)}`);
-for (const r of j.planilhas || []) console.log(`Planilha ${r.nome}${j.simulado ? " (SIMULAÇÃO — nada gravado)" : ""}: ${r.marcados} marcados como PG · ${JSON.stringify(r.porParcela)}${r.erro ? ` · erro: ${r.erro}` : ""}`);
+for (const r of j.planilhas || []) console.log(`Planilha ${r.nome}${j.simulado ? " (SIMULAÇÃO — nada gravado)" : ""}: ${r.marcados} marcados como PG · ${JSON.stringify(r.porParcela)} · estavam: ${JSON.stringify(r.valoresAntes)}${r.erro ? ` · erro: ${r.erro}` : ""}`);
 if (!res.ok || falhas.length) process.exit(1);

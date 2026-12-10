@@ -36,6 +36,11 @@ export const config = {
   // PLANILHA AUDITORIA (da cobrança): aba BASE AUDITORIA
   auditoriaSheetId: process.env.AUDITORIA_SHEET_ID || "1dkwL0DSfBlZ8BWaISkWevDY2AZf8hkIxQZUOcofJRXw",
   abaAuditoria: process.env.ABA_AUDITORIA || "BASE AUDITORIA",
+  // planilhas de COBRANÇAS (robô hapvida-cobrancas: marca PG nas parcelas confirmadas)
+  cobrancasSheetId: process.env.COBRANCAS_SHEET_ID || "1nFOO8SW88r-xB3ZevCDwFtXxilDyOrUL4H7MZRwAGlY",
+  abaCobrancas: process.env.ABA_COBRANCAS || "CONFIRMAÇÃO",
+  cobrancasSpSheetId: process.env.COBRANCAS_SP_SHEET_ID || "10izHjb7jvpAHoodMVbgbw2TOmlaHmgh8Y4-OsE4JooE",
+  abaCobrancasSp: process.env.ABA_COBRANCAS_SP || "BASE SP",
   livroSheetId: process.env.LIVRO_SHEET_ID || "1UsWGJrGn8iE07WuG-1zLoh5pLhkSadlBTZClX3WmGWc",
 
   // Conta de serviço do Google (JSON inteiro em uma variável)

@@ -10,6 +10,7 @@ const REPO = "igorsousa-mt/painel-vendas";
 const ROBOS: Record<string, string> = {
   relatorios: "hapvida-relatorios.yml",
   auditoria: "hapvida-auditoria.yml",
+  cobrancas: "hapvida-cobrancas.yml",
   orcamentos: "hapvida.yml",
   estornos: "hapvida-estornos.yml",
   vencimentos: "hapvida-vencimentos.yml",
