@@ -1,0 +1,38 @@
+name: Hapvida - planilhas de cobranças
+
+on:
+  # disparado às 9h e 17h (Brasília) pelo cron da Vercel (/api/disparar?robo=cobrancas)
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "Só mostrar contagens (não grava)"
+        type: boolean
+        default: false
+      simular:
+        description: "Simular (mostra o que faria, sem gravar)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: hapvida
+  cancel-in-progress: false
+
+jobs:
+  cobrancas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: scripts/hapvida
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node cobrancas.mjs
+        env:
+          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          PROBE: ${{ inputs.probe && '1' || '' }}
+          SIMULAR: ${{ inputs.simular && '1' || '' }}
