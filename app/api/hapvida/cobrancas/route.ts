@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 // Recebe do robô hapvida-cobrancas as matrículas (= nº da proposta) com parcela confirmada no
 // "Relatório de Confirmação Parcelas Vendedor" e marca "PG" na coluna da parcela (SEGUNDA … SEXTA).
-// Só mexe na célula da parcela, e só quando ela não está como PG nem CANCELADO. Não toca em DATA PG nem nas outras colunas.
+// Só mexe na célula da parcela, e só quando ela está como NP (ou vazia). Não toca em DATA PG nem nas outras colunas.
 // { confirmados: [praça, parcela, matrícula][], simular?: boolean }
 const PARCELAS: Record<number, string> = { 2: "SEGUNDA", 3: "TERCEIRA", 4: "QUARTA", 5: "QUINTA", 6: "SEXTA" };
 const col = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26)));
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
           const prop = String(linhas[i][0] || "").replace(/\D/g, "");
           if (!prop || !set.has(prop)) continue;
           const atual = norm(linhas[i][c]);
-          if (atual.startsWith("PG") || atual.startsWith("CANCEL")) continue;
+          if (atual !== "" && atual !== "NP") continue; // só troca NP (ou vazio); PG, CANCELADO, ADM, FALECIMENTO… ficam como estão
           r.valoresAntes[atual || "(vazio)"] = (r.valoresAntes[atual || "(vazio)"] || 0) + 1;
           dados.push({ range: `'${pl.aba}'!${col(c)}${i + 1}`, values: [["PG"]] });
           r.porParcela[`${parc}ª`] = (r.porParcela[`${parc}ª`] || 0) + 1;
