@@ -1,7 +1,8 @@
 name: Hapvida - planilhas de cobranças
 
 on:
-  # disparado às 9h e 17h (Brasília) pelo cron da Vercel (/api/disparar?robo=cobrancas)
+  # disparado às 8h50 e 16h50 (Brasília) pelo cron da Vercel (/api/disparar?robo=cobrancas): termina antes das 9h/17h
+  # e antes dos robôs de orçamentos/relatórios das :05 (mesma fila "hapvida": um 3º na fila cancelaria o que está esperando)
   workflow_dispatch:
     inputs:
       probe:
