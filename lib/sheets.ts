@@ -160,3 +160,33 @@ export async function copiarFormatoLinha(sheetId: string, titulo: string, origem
   });
   if (!r2.ok) throw new Error(`Google Sheets ${r2.status}: ${await r2.text()}`);
 }
+
+/**
+ * Executa `fn` com o filtro básico da aba desligado e depois devolve o filtro exatamente como estava
+ * (mesmos critérios e ordenação; a faixa é estendida até `ateLinha` para incluir linhas novas).
+ * Necessário porque o Google recusa copiar formatação com linhas escondidas pelo filtro.
+ */
+export async function semFiltro<T>(sheetId: string, titulo: string, ateLinha: number, fn: () => Promise<T>): Promise<T> {
+  const res = await fetch(`${BASE}/${sheetId}?fields=sheets(properties(sheetId,title),basicFilter)`, { headers: await authHeader(), cache: "no-store" });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text()}`);
+  const aba = ((await res.json()).sheets || []).find((s: { properties: { title: string } }) => s.properties.title === titulo);
+  if (!aba) throw new Error(`aba "${titulo}" não encontrada`);
+  const filtro = aba.basicFilter;
+  const pedir = async (requests: unknown[]) => {
+    const r = await fetch(`${BASE}/${sheetId}:batchUpdate`, {
+      method: "POST",
+      headers: { ...(await authHeader()), "Content-Type": "application/json" },
+      body: JSON.stringify({ requests }),
+    });
+    if (!r.ok) throw new Error(`Google Sheets ${r.status}: ${await r.text()}`);
+  };
+  if (!filtro) return fn();
+  await pedir([{ clearBasicFilter: { sheetId: aba.properties.sheetId } }]);
+  try {
+    return await fn();
+  } finally {
+    const range = { ...filtro.range, sheetId: aba.properties.sheetId };
+    if (range.endRowIndex != null && range.endRowIndex < ateLinha) range.endRowIndex = ateLinha;
+    await pedir([{ setBasicFilter: { filter: { ...filtro, range } } }]);
+  }
+}
