@@ -12,6 +12,9 @@ on:
         description: "Simular (mostra o que faria, sem gravar)"
         type: boolean
         default: false
+      busca:
+        description: "Diagnóstico: procurar um nome (só com probe)"
+        default: ""
       atualizar_dias:
         description: "Só atualizar status dos últimos N dias (vazio = rotina diária: ontem e hoje)"
         default: ""
@@ -46,5 +49,6 @@ jobs:
           PROBE: ${{ inputs.probe && '1' || '' }}
           SIMULAR: ${{ inputs.simular && '1' || '' }}
           ATUALIZAR_DIAS: ${{ inputs.atualizar_dias }}
+          BUSCA: ${{ inputs.busca }}
           INICIO: ${{ inputs.inicio }}
           FIM: ${{ inputs.fim }}

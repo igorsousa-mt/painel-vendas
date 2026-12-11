@@ -130,6 +130,13 @@ for (const p of pracas) {
         }
       }
       if (r.rows.length && !/^OR[ÇC]AMENTO/i.test(r.cab[0])) throw new Error(`colunas inesperadas: ${r.cab.join(" | ")}`);
+      // BUSCA=nome → diagnóstico: mostra onde está o orçamento (sem nomes no log, que é público)
+      if (process.env.BUSCA) {
+        const alvo = process.env.BUSCA.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+        const n = (x) => String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+        for (const row of r.rows) if (row.some((c) => n(c).includes(alvo)))
+          console.log(`  achado em ${p.codigo}: orçamento ${row[0]} · cód. vendedor ${row[2]} · status ${row[9]} · data envio ${row[10]}`);
+      }
       const st = {};
       for (const row of r.rows) { const s = String(row[9] || "").replace(/\s*\d{2}\/\d{2}\/\d{2,4}.*$/, "").trim(); st[s] = (st[s] || 0) + 1; }
       console.log(`✔ ${p.codigo}: ${r.rows.length} orçamentos · ${JSON.stringify(st)}`);
