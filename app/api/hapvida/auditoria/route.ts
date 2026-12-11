@@ -70,7 +70,8 @@ export async function POST(req: Request) {
         const [modelo = []] = await lerFormulas(id, `'${aba}'!X${ultima}:Z${ultima}`);
         primeiraNova = ultima + 1;
         await garantirLinhas(id, aba, ultima + novas.length);
-        await copiarFormatoLinha(id, aba, ultima, primeiraNova, ultima + novas.length);
+        // a formatação é só estética: com filtro ativo na planilha o Google recusa a cópia de formato, e isso não pode travar a inclusão
+        await copiarFormatoLinha(id, aba, ultima, primeiraNova, ultima + novas.length).catch((e) => console.warn("formato não copiado:", String(e).slice(0, 200)));
         const dados = novas.map((v, i) => {
           const r = primeiraNova + i;
           const padrao = [`=VLOOKUP(C${r};VENDEDORES!A:C;3;0)`, `=VLOOKUP(C${r};VENDEDORES!A:D;4;0)`, `="ABAIXO DE 85%"`];
