@@ -106,7 +106,11 @@ const pracas = String(process.env.HAPVIDA_PRACAS || "").split(/\r?\n/).map((l) =
   .map((l) => { const [codigo = "", senha = ""] = l.split(";").map((x) => x.trim()); return { codigo: codigo.toUpperCase(), senha }; })
   .filter((p) => PRACAS_AUDITORIA.includes(p.codigo) && p.senha);
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-const inicio = process.env.INICIO || dd(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1));
+// Pesquisa os últimos 15 dias (e não só ontem e hoje): um orçamento que estava EM DIGITAÇÃO no dia em que
+// foi criado e só depois foi enviado/processado ficaria de fora para sempre (ex.: 4847040, de 07/12, processado em 10/12).
+// Quem já está na planilha só tem as colunas do portal atualizadas; CANCELADO e EM DIGITAÇÃO continuam sem entrar.
+const JANELA = Number(process.env.JANELA_DIAS || 15);
+const inicio = process.env.INICIO || dd(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - JANELA));
 const fim = process.env.FIM || dd(hoje);
 console.log(`Auditoria: orçamentos de ${inicio} a ${fim} · praças ${pracas.map((p) => p.codigo).join(", ")}`);
 
