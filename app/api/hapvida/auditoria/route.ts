@@ -85,7 +85,7 @@ export async function POST(req: Request) {
         ultima += novas.length;
       }
     }
-    return NextResponse.json({ ok: true, simulado: !!body.simular, novos: novas.length, celulasAtualizadas: atualizacoes.length, statusMudou: mudancas, outrasMudancas: outras, primeiraNova });
+    return NextResponse.json({ ok: true, simulado: !!body.simular, novos: novas.length, celulasAtualizadas: atualizacoes.length, statusMudou: mudancas, outrasMudancas: outras, novosLista: novas.map((v) => `${v[0]} · envio ${v[10]} · ${v[9]}`), primeiraNova });
   } catch (e) {
     console.error("Falha gravando auditoria:", e);
     return NextResponse.json({ erro: String(e) }, { status: 500 });

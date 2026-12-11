@@ -164,6 +164,7 @@ const txt = await res.text();
 let j = {};
 try { j = JSON.parse(txt); } catch {}
 console.log(`Planilha: ${res.status}${j.simulado ? " (SIMULAÇÃO — nada gravado)" : ""} · novos: ${j.novos ?? "?"} · células atualizadas: ${j.celulasAtualizadas ?? "?"}${j.erro ? ` · erro: ${j.erro}` : ""}`);
+for (const m of j.novosLista || []) console.log(`  novo ${m}`);
 for (const m of j.statusMudou || []) console.log(`  status ${m}`);
 if (j.outrasMudancas?.length) console.log(`  outras colunas: ${j.outrasMudancas.join(", ")}`);
 if (!res.ok || falhas.length) process.exit(1);
