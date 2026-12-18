@@ -1,13 +1,13 @@
 // Robô da planilha COBRANÇAS PIM SÃO PAULO (aba PIM): roda logo depois do robô de cobranças (8h50 e 16h50).
 // Nas praças 0241 e 194A baixa o "Relatório de Vencimento Empresa" (canal PIM, todos os tipos, plano de saúde)
-// dos meses de VENCIMENTO pedidos (padrão: o mês atual e os 2 anteriores) e manda para o painel, por empresa e mês:
-//   parcela = meses entre o cadastro e o vencimento + 1 (venda de outubro com vencimento em novembro = 2ª)
+// do mês de VENCIMENTO anterior (em dezembro, os vencimentos de novembro) e manda para o painel, por empresa:
+//   parcela = meses entre o cadastro e o vencimento + 1 (vencimento de novembro: cadastro de outubro = 2ª, setembro = 3ª … junho = 6ª)
 //   a empresa pode ter 2 boletos no mês (mensalidade e coparticipação): vale o de MAIOR valor (a mensalidade).
 // O painel cruza com a aba PIM pela razão social (e a data da venda mais próxima) e marca PG onde a mensalidade
 // está LIQUIDADA. As que estão #N/A (vendas de outras filiais, que não saem no relatório) o painel cruza com a
 // planilha da NDI. Só LÊ o portal.
 //   PROBE=1   -> só mostra contagens (não envia nada)     SIMULAR=1 -> o painel mostra o que faria, sem gravar
-//   VENC_MESES=n -> quantos meses de vencimento (padrão 3)
+//   VENC_MES=aaaa-mm -> outro mês de vencimento
 const PRACAS_PIM = ["0241", "194A"];
 const BASE = "https://www.hapvida.com.br/pls/webhap/";
 const PKG = "WebNewControleRelatorio";
@@ -94,8 +94,7 @@ if (!pracas.length) {
   process.exit(1);
 }
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-const nMeses = Math.max(1, Number(process.env.VENC_MESES) || 3);
-const meses = Array.from({ length: nMeses }, (_, k) => ym(mesMais(hoje, -(nMeses - 1 - k))));
+const meses = [/^\d{4}-\d{2}$/.test(process.env.VENC_MES || "") ? process.env.VENC_MES : ym(mesMais(hoje, -1))];
 console.log(`COBRANÇAS PIM SP: vencimentos de ${meses[0]} a ${meses.at(-1)} nas praças ${pracas.map((p) => p.codigo).join(", ")}`);
 
 // empresa|mês de vencimento -> boleto de maior valor
@@ -138,7 +137,7 @@ const empresas = [];
 const porSt = {};
 for (const b of boletos.values()) {
   const parc = difMes(b.cad, b.mes) + 1;
-  if (parc < 2 || parc > 5) continue;
+  if (parc < 2 || parc > 6) continue;
   const pago = b.st.startsWith("LIQUIDADO") && b.st !== "LIQUIDADO PARCIAL";
   porSt[`${parc}ª ${pago ? "liquidada" : "não paga"}`] = (porSt[`${parc}ª ${pago ? "liquidada" : "não paga"}`] || 0) + 1;
   empresas.push([b.praca, b.cod, b.nome, b.cad, b.mes, parc, pago, pago ? b.dtSt : ""]);
