@@ -7,14 +7,14 @@ export const maxDuration = 60;
 
 // Planilha COBRANÇAS PIM SÃO PAULO (aba PIM). Recebe do robô hapvida-cobrancas (cobrancas-pim.mjs) o
 // Relatório de Vencimento Empresa das praças 0241 e 194A: uma mensalidade (o boleto de maior valor) por empresa e
-// mês de vencimento, com a parcela (meses entre cadastro e vencimento + 1) e se está LIQUIDADA.
+// mês de vencimento (o mês anterior), com a parcela (meses entre cadastro e vencimento + 1) e se está LIQUIDADA.
 //  1) Relatório: acha a linha da aba PIM pela razão social (e, se houver mais de uma, pela data da venda mais
-//     próxima do cadastro, até 45 dias). Mensalidade liquidada → "PG" na coluna da parcela (SEGUNDA…QUINTA),
+//     próxima do cadastro, até 45 dias). Mensalidade liquidada → "PG" na coluna da parcela (SEGUNDA…SEXTA, as que existirem na aba),
 //     se estiver NP, #N/A ou vazia; e preenche "Data pg" (data do pagamento) e "Data atual" (hoje) se estiverem vazias.
 //  2) NDI: as que continuam #N/A (vendas de outras filiais, que não saem no relatório) → "PG" se a empresa está na
 //     planilha "Parcela do Vendedor NDI SP" (aba PIM 2025/26) com aquela parcela, vencendo depois da data da venda.
 // Nunca mexe em PG, CANCELADO etc. { empresas: [praça, código, nome, cadastro, mês venc, parcela, pago, data pg][], simular? }
-const PARCELAS: Record<number, string> = { 2: "SEGUNDA", 3: "TERCEIRA", 4: "QUARTA", 5: "QUINTA" };
+const PARCELAS: Record<number, string> = { 2: "SEGUNDA", 3: "TERCEIRA", 4: "QUARTA", 5: "QUINTA", 6: "SEXTA" };
 const col = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26)));
 const up = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
 /** Razão social para cruzar: sem acento, só letras, sem LTDA/ME/EPP/EIRELI/SA/SS. */
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     const cParc: Record<number, number> = {};
     for (const [p, nome] of Object.entries(PARCELAS)) {
       const c = cab.indexOf(nome);
-      if (c < 0) throw new Error(`coluna ${nome} não encontrada`);
+      if (c < 0) { if (+p <= 4) throw new Error(`coluna ${nome} não encontrada`); continue; } // QUINTA/SEXTA: só se a aba tiver
       cParc[+p] = c;
     }
 
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     const celulas = new Map<string, string>(); // "linha|coluna" → valor (para não escrever 2x)
     const marcarPG = new Set<string>(); // "linha|parcela" já marcadas nesta rodada
     const res = {
-      relatorio: { empresas: empresas.length, casadas: 0, semLinha: 0, marcados: {} as Record<string, number>, antes: {} as Record<string, number>, naoPagasNP: 0 },
+      relatorio: { empresas: empresas.length, casadas: 0, semLinha: 0, marcados: {} as Record<string, number>, antes: {} as Record<string, number>, naoPagasNP: 0, semColuna: {} as Record<string, number> },
       ndi: { marcados: {} as Record<string, number> },
       linhasAlteradas: [] as number[],
     };
@@ -81,7 +81,8 @@ export async function POST(req: Request) {
       const c = cParc[Number(parc)];
       const dCad = data(cad);
       const cand = porNome.get(nomeChave(nome));
-      if (c === undefined || !dCad) continue;
+      if (!dCad) continue;
+      if (c === undefined) { res.relatorio.semColuna[`${parc}ª`] = (res.relatorio.semColuna[`${parc}ª`] || 0) + 1; continue; }
       if (!cand?.length) { res.relatorio.semLinha++; continue; }
       const melhor = cand.reduce((a, b) => (Math.abs(+b.d - +dCad) < Math.abs(+a.d - +dCad) ? b : a));
       if (Math.abs(+melhor.d - +dCad) > 45 * DIA) { res.relatorio.semLinha++; continue; }
