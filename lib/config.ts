@@ -41,6 +41,9 @@ export const config = {
   abaCobrancas: process.env.ABA_COBRANCAS || "CONFIRMAÇÃO",
   cobrancasSpSheetId: process.env.COBRANCAS_SP_SHEET_ID || "10izHjb7jvpAHoodMVbgbw2TOmlaHmgh8Y4-OsE4JooE",
   abaCobrancasSp: process.env.ABA_COBRANCAS_SP || "BASE SP",
+  // COBRANÇAS PIM SÃO PAULO (aba PIM): parcelas das empresas PIM de SP (robô cobrancas-pim)
+  cobrancasPimSpSheetId: process.env.COBRANCAS_PIM_SP_SHEET_ID || "10ECLGMFJhbZ9sOQn25wAJXaBGGWplzxyK6KBCB9EK_Q",
+  abaCobrancasPimSp: process.env.ABA_COBRANCAS_PIM_SP || "PIM",
   livroSheetId: process.env.LIVRO_SHEET_ID || "1UsWGJrGn8iE07WuG-1zLoh5pLhkSadlBTZClX3WmGWc",
 
   // Conta de serviço do Google (JSON inteiro em uma variável)

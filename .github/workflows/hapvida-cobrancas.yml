@@ -37,3 +37,11 @@ jobs:
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
           PROBE: ${{ inputs.probe && '1' || '' }}
           SIMULAR: ${{ inputs.simular && '1' || '' }}
+      # COBRANÇAS PIM SÃO PAULO (Relatório de Vencimento Empresa 0241/194A + NDI) — roda mesmo se o passo anterior falhar
+      - run: node cobrancas-pim.mjs
+        if: ${{ !cancelled() }}
+        env:
+          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          PROBE: ${{ inputs.probe && '1' || '' }}
+          SIMULAR: ${{ inputs.simular && '1' || '' }}
