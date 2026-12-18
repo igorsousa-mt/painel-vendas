@@ -57,6 +57,9 @@ export const config = {
   // Token que o robô da Hapvida (GitHub Actions) usa para enviar os dados ao painel
   hapvidaToken: process.env.HAPVIDA_TOKEN || "",
 
+  // Token do vendas-form (TI) para /api/consulta-status — só implantada/parcela, nada do financeiro
+  vendasFormToken: process.env.VENDAS_FORM_TOKEN || "",
+
   // Minutos que os dados ficam em cache antes de reler a planilha
   cacheMinutos: Number(process.env.CACHE_MINUTOS || 5),
 };
