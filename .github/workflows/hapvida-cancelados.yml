@@ -1,0 +1,44 @@
+name: Hapvida - cancelados e carteirinha (cobrança individual)
+
+on:
+  # disparado às 7h15 e 15h15 (Brasília) pelo cron da Vercel (/api/disparar?robo=cancelados): horários livres da fila "hapvida"
+  # (a praça 156 sozinha leva ~10 min; termina antes da auditoria das 8h e do orçamento das 16h05)
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "Só mostrar contagens (não grava)"
+        type: boolean
+        default: false
+      simular:
+        description: "Simular (mostra o que faria, sem gravar)"
+        type: boolean
+        default: false
+      inicio:
+        description: "Desde o mês de venda (aaaa-mm), para preencher carteirinhas antigas"
+        type: string
+        default: ""
+
+concurrency:
+  group: hapvida
+  cancel-in-progress: false
+
+jobs:
+  cancelados:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: scripts/hapvida
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node cancelados.mjs
+        env:
+          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          PROBE: ${{ inputs.probe && '1' || '' }}
+          SIMULAR: '1' # só simula até a cobrança aprovar a 1ª gravação
+          INICIO: ${{ inputs.inicio }}

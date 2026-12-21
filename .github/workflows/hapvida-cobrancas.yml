@@ -45,11 +45,3 @@ jobs:
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
           PROBE: ${{ inputs.probe && '1' || '' }}
           SIMULAR: ${{ inputs.simular && '1' || '' }}
-      # CANCELADOS e CARTEIRINHA nas planilhas individuais (Relatório Analítico de Vendas por Escritório Individual)
-      - run: node cancelados.mjs
-        if: ${{ !cancelled() }}
-        env:
-          HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
-          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
-          PROBE: ${{ inputs.probe && '1' || '' }}
-          SIMULAR: '1' # só simula até a cobrança aprovar a 1ª gravação

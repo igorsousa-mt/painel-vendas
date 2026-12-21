@@ -50,6 +50,14 @@
     {
       "path": "/api/disparar?robo=cobrancas",
       "schedule": "50 19 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=cancelados",
+      "schedule": "15 10 * * *"
+    },
+    {
+      "path": "/api/disparar?robo=cancelados",
+      "schedule": "15 18 * * *"
     }
   ]
 }

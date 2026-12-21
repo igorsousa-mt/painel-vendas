@@ -1,4 +1,4 @@
-// Robô dos CANCELADOS e da CARTEIRINHA nas planilhas de cobrança individual (roda depois do robô de cobranças, 8h50 e 16h50).
+// Robô dos CANCELADOS e da CARTEIRINHA nas planilhas de cobrança individual (7h15 e 15h15, workflow hapvida-cancelados).
 // Para cada praça lê no Controle de Relatórios o "Relatório Analítico de Vendas Por Escritório Individual", mês a mês
 // de venda (do mês atual até 6 meses atrás), e manda para o painel cada contrato: praça, contrato (carteirinha),
 // data de cadastro, nome do usuário, situação (ATIVO / RESPONSAVEL / CANCELADO) e vidas.

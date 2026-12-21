@@ -11,6 +11,7 @@ const ROBOS: Record<string, string> = {
   relatorios: "hapvida-relatorios.yml",
   auditoria: "hapvida-auditoria.yml",
   cobrancas: "hapvida-cobrancas.yml",
+  cancelados: "hapvida-cancelados.yml",
   orcamentos: "hapvida.yml",
   estornos: "hapvida-estornos.yml",
   vencimentos: "hapvida-vencimentos.yml",
