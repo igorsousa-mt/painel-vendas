@@ -36,7 +36,7 @@ function Selo({ s }: { s: StatusKey }) {
   );
 }
 
-function Parcelas({ l, so1 }: { l: Lancamento; so1?: boolean }) {
+function Parcelas({ l, so1, ate3 }: { l: Lancamento; so1?: boolean; ate3?: boolean }) {
   if (l.status === "estorno")
     // estorno: sempre as bolinhas cinzas (1, 2 e 3), em qualquer origem
     return (
@@ -48,7 +48,11 @@ function Parcelas({ l, so1 }: { l: Lancamento; so1?: boolean }) {
     );
   if (l.parcelasPim) {
     // PIM SP: parcelas da empresa na aba PIM 2025/26 (verde = paga, amarelo = ainda não paga)
-    const ps = l.parcelasPim.split(",").map((x) => x.split(":") as [string, "paga" | "pendente"]).filter(([n]) => !so1 || n === "1");
+    // ate3: vendedor e supervisor não veem da 4ª à 7ª (o vendedor não recebe nada nelas); master e cobrança veem tudo
+    const ps = l.parcelasPim
+      .split(",")
+      .map((x) => x.split(":") as [string, "paga" | "pendente"])
+      .filter(([n]) => (!so1 || n === "1") && !(ate3 && Number(n) >= 4 && Number(n) <= 7));
     const mostra = ps.length > 6 ? ps.slice(-6) : ps;
     return (
       <span className="parc" title={ps.map(([n, st]) => `${n}ª ${st === "paga" ? "paga" : "não paga"}`).join(" · ")}>
@@ -321,7 +325,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<R
                         {l.percentual && <div className="muted small">{l.percentual}</div>}
                       </td>
                       <td data-r="Status"><Selo s={l.status} /></td>
-                      <td data-r="Parcelas"><Parcelas l={l} so1={sessao.soParcela1} /></td>
+                      <td data-r="Parcelas"><Parcelas l={l} so1={sessao.soParcela1} ate3={!vvEst} /></td>
                       <td className="num" data-r="Pagamento">
                         {l.dataPgto ? (
                           dataBR(l.dataPgto)
