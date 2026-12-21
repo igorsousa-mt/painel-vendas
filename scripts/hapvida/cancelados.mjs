@@ -111,7 +111,9 @@ console.log(`Cancelados/carteirinha · vendas de ${ym(meses[0])} a ${ym(meses.at
 
 const contratos = []; // [praça, contrato, cadastro, usuário, situação, vidas]
 let falhou = false;
-for (const p of pracas) {
+const T0 = Date.now();
+// todas as praças ao mesmo tempo (cada uma na sua sessão), para o passo não passar das 9h
+await Promise.all(pracas.map(async (p) => {
   let ok = false;
   for (let tentativa = 1; tentativa <= 3 && !ok; tentativa++) {
     try {
@@ -130,7 +132,7 @@ for (const p of pracas) {
       contratos.push(...daPraca);
       const st = {};
       for (const c of daPraca) st[c[4]] = (st[c[4]] || 0) + 1;
-      console.log(`✔ ${p.codigo}: ${daPraca.length} contratos ${JSON.stringify(st)}`);
+      console.log(`✔ ${p.codigo}: ${daPraca.length} contratos ${JSON.stringify(st)} (${Math.round((Date.now() - T0) / 1000)}s)`);
       ok = true;
     } catch (e) {
       console.log(`  ${p.codigo} tentativa ${tentativa}: ${String(e?.message || e)}`);
@@ -138,7 +140,7 @@ for (const p of pracas) {
     }
   }
   if (!ok) falhou = true;
-}
+}));
 if (process.env.PROBE) process.exit(falhou ? 1 : 0);
 
 const res = await fetch((process.env.PAINEL_URL || "https://amels.app").replace(/\/$/, "") + "/api/hapvida/cancelados", {
