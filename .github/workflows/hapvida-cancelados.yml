@@ -1,8 +1,8 @@
 name: Hapvida - cancelados e carteirinha (cobrança individual)
 
 on:
-  # disparado às 7h15 e 15h15 (Brasília) pelo cron da Vercel (/api/disparar?robo=cancelados): horários livres da fila "hapvida"
-  # (a praça 156 sozinha leva ~10 min; termina antes da auditoria das 8h e do orçamento das 16h05)
+  # disparado às 7h30 (Brasília) pelo cron da Vercel (/api/disparar?robo=cancelados): horário livre da fila "hapvida"
+  # (a praça 156 sozinha leva ~10 min; termina antes da auditoria das 8h)
   workflow_dispatch:
     inputs:
       probe:
@@ -40,5 +40,5 @@ jobs:
           HAPVIDA_PRACAS: ${{ secrets.HAPVIDA_PRACAS }}
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
           PROBE: ${{ inputs.probe && '1' || '' }}
-          SIMULAR: '1' # só simula até a cobrança aprovar a 1ª gravação
+          SIMULAR: ${{ inputs.simular && '1' || '' }}
           INICIO: ${{ inputs.inicio }}
