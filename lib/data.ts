@@ -354,7 +354,7 @@ export function montarMpe(rows: string[][]): Lancamento[] {
   return [...grupos.values()].map((x) => {
     // "PAGO" com data de pagamento futura: ainda é programado (a planilha já deixa lançado o próximo pagamento)
     const st0 = statusNdi(x.status);
-    const futuro = st0 === "pago" && !!x.dtPg && x.dtPg > hojeISO();
+    const futuro = st0 === "pago" && !!x.dtPg && !pagoAte(x.dtPg);
     const st: StatusKey = futuro ? "programado" : st0;
     const pct = Number((x.status.match(/(\d+)\s*%/) || [])[1]) || 100;
     const valor = x.pago || Math.round(x.base * pct) / 100;
@@ -393,6 +393,9 @@ export function montarMpe(rows: string[][]): Lancamento[] {
 
 /** ADIANT. PIM e ADIANT. IND. */
 const hojeISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+/** Pagamento de SP (adesões e confirmação) só conta como pago a partir das 14h do dia (horário de Brasília). */
+const horaSP = () => Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }));
+const pagoAte = (dt: string) => { const h = hojeISO(); return !!dt && (dt < h || (dt === h && horaSP() >= 14)); };
 
 // Pagamentos de comissão de SP (abas ADIANT. PIM e ADIANT. IND) — é o que de fato foi pago.
 //  - ADIANT. PIM: col. E (VL PAGO) = valor cheio; se a col. F (50%) tiver valor, foi pago 50% (o valor da F); senão, 100%.
@@ -485,7 +488,7 @@ export function montarAdiantamento(rows: string[][], fonte: FonteKey): Lancament
     if (!valor) return;
     // DATA DE PGTO = data lançada/programada no sistema; se ainda não chegou, está "a pagar"
     const dt = parseData(g("DATA DE PGTO"));
-    const pago = !!dt && dt <= hojeISO();
+    const pago = pagoAte(dt);
     out.push({
       id: `${fonte}${n + 2}`,
       fonte,
