@@ -80,7 +80,7 @@ export async function POST(req: Request) {
     //    data da venda mais próxima do cadastro (até 45 dias). Cada código vai para uma linha só (a de data mais próxima).
     const cLogin = cab.indexOf("LOGIN");
     const porCodigo = new Map<string, number>();
-    const codigosRes = { recebidos: 0, jaNaPlanilha: 0, preenchidos: 0, semLinha: 0 };
+    const codigosRes = { recebidos: 0, jaNaPlanilha: 0, preenchidos: 0, semLinha: 0, daNdi: 0 };
     if (cLogin >= 0) {
       for (let i = 1; i < linhas.length; i++) {
         const v = up(linhas[i][cLogin]);
@@ -111,6 +111,26 @@ export async function POST(req: Request) {
         codigosRes.preenchidos++;
       }
       codigosRes.semLinha = codigos.length - codigosRes.jaNaPlanilha - codigosRes.preenchidos;
+
+      // as que continuam sem código (vendas de outras filiais, que não saem no relatório): CD EMPRESA da planilha da NDI,
+      // só quando o nome é de uma única linha vazia na aba e de um único código na NDI que ainda não está na aba.
+      const ndiCod = new Map<string, Set<string>>();
+      for (const r of ndi) {
+        const n = nomeChave(r[1]);
+        const cod = up(r[0]);
+        if (!n || !cod) continue;
+        if (!ndiCod.has(n)) ndiCod.set(n, new Set());
+        ndiCod.get(n)!.add(cod);
+      }
+      for (const [n, lista] of porNome) {
+        const vazias = lista.filter((x) => vazia(x.i, cLogin) && !celulas.has(`${x.i}|${cLogin}`));
+        if (vazias.length !== 1 || lista.length !== 1) continue;
+        const cods = [...(ndiCod.get(n) || [])].filter((c) => !porCodigo.has(c));
+        if (cods.length !== 1) continue;
+        porCodigo.set(cods[0], vazias[0].i);
+        celulas.set(`${vazias[0].i}|${cLogin}`, cods[0]);
+        codigosRes.daNdi++;
+      }
     }
 
     // 1) Relatório de Vencimento Empresa
