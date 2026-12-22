@@ -5,6 +5,10 @@ on:
   # e antes dos robôs de orçamentos/relatórios das :05 (mesma fila "hapvida": um 3º na fila cancelaria o que está esperando)
   workflow_dispatch:
     inputs:
+      codigos:
+        description: "COBRANÇAS PIM SP: puxar também os códigos das empresas (coluna Login)"
+        type: boolean
+        default: false
       probe:
         description: "Só mostrar contagens (não grava)"
         type: boolean
@@ -45,3 +49,4 @@ jobs:
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
           PROBE: ${{ inputs.probe && '1' || '' }}
           SIMULAR: ${{ inputs.simular && '1' || '' }}
+          CODIGOS: ${{ inputs.codigos && '1' || '' }}

@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   if (!config.hapvidaToken || token !== config.hapvidaToken) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
   const body = await req.json();
   const empresas: [string, string, string, string, string, number, boolean, string][] = Array.isArray(body?.empresas) ? body.empresas : [];
-  if (!empresas.length) return NextResponse.json({ erro: "nenhuma empresa recebida" }, { status: 400 });
+  if (!empresas.length && !(Array.isArray(body?.codigos) && body.codigos.length)) return NextResponse.json({ erro: "nenhuma empresa recebida" }, { status: 400 });
 
   try {
     const [[linhas], [ndi]] = await Promise.all([
@@ -76,16 +76,59 @@ export async function POST(req: Request) {
     const atual = (i: number, c: number) => up(linhas[i]?.[c]);
     const vazia = (i: number, c: number) => !String(linhas[i]?.[c] ?? "").trim();
 
+    // 0) CÓDIGO DA EMPRESA na coluna "Login" (R): o que já está lá vale; para as vazias, acha a empresa pelo nome e pela
+    //    data da venda mais próxima do cadastro (até 45 dias). Cada código vai para uma linha só (a de data mais próxima).
+    const cLogin = cab.indexOf("LOGIN");
+    const porCodigo = new Map<string, number>();
+    const codigosRes = { recebidos: 0, jaNaPlanilha: 0, preenchidos: 0, semLinha: 0 };
+    if (cLogin >= 0) {
+      for (let i = 1; i < linhas.length; i++) {
+        const v = up(linhas[i][cLogin]);
+        if (v) porCodigo.set(v, i);
+      }
+      const codigos: string[][] = Array.isArray(body?.codigos) ? body.codigos : [];
+      codigosRes.recebidos = codigos.length;
+      const propostas: { cod: string; i: number; dist: number }[] = [];
+      for (const [, codRaw, nome, cad] of codigos) {
+        const cod = up(codRaw);
+        if (!cod) continue;
+        if (porCodigo.has(cod)) { codigosRes.jaNaPlanilha++; continue; }
+        const dCad = data(cad);
+        const cand = (porNome.get(nomeChave(nome)) || []).filter((x) => vazia(x.i, cLogin));
+        if (!dCad || !cand.length) { codigosRes.semLinha++; continue; }
+        for (const x of cand) {
+          const dist = Math.abs(+x.d - +dCad);
+          if (dist <= 45 * DIA) propostas.push({ cod, i: x.i, dist });
+        }
+      }
+      propostas.sort((a, b) => a.dist - b.dist);
+      const linhaUsada = new Set<number>();
+      for (const pr of propostas) {
+        if (porCodigo.has(pr.cod) || linhaUsada.has(pr.i)) continue;
+        porCodigo.set(pr.cod, pr.i);
+        linhaUsada.add(pr.i);
+        celulas.set(`${pr.i}|${cLogin}`, pr.cod);
+        codigosRes.preenchidos++;
+      }
+      codigosRes.semLinha = codigos.length - codigosRes.jaNaPlanilha - codigosRes.preenchidos;
+    }
+
     // 1) Relatório de Vencimento Empresa
-    for (const [, , nome, cad, , parc, pago, dtPg] of empresas) {
+    for (const [, codRaw, nome, cad, , parc, pago, dtPg] of empresas) {
       const c = cParc[Number(parc)];
       const dCad = data(cad);
-      const cand = porNome.get(nomeChave(nome));
       if (!dCad) continue;
       if (c === undefined) { res.relatorio.semColuna[`${parc}ª`] = (res.relatorio.semColuna[`${parc}ª`] || 0) + 1; continue; }
-      if (!cand?.length) { res.relatorio.semLinha++; continue; }
-      const melhor = cand.reduce((a, b) => (Math.abs(+b.d - +dCad) < Math.abs(+a.d - +dCad) ? b : a));
-      if (Math.abs(+melhor.d - +dCad) > 45 * DIA) { res.relatorio.semLinha++; continue; }
+      // pelo código da empresa (coluna Login), se a linha já tiver; senão pelo nome + data da venda
+      const iCod = porCodigo.get(up(codRaw));
+      let melhor: { i: number; d: Date } | undefined;
+      if (iCod !== undefined) melhor = { i: iCod, d: dCad };
+      else {
+        const cand = porNome.get(nomeChave(nome));
+        if (!cand?.length) { res.relatorio.semLinha++; continue; }
+        melhor = cand.reduce((a, b) => (Math.abs(+b.d - +dCad) < Math.abs(+a.d - +dCad) ? b : a));
+        if (Math.abs(+melhor.d - +dCad) > 45 * DIA) { res.relatorio.semLinha++; continue; }
+      }
       res.relatorio.casadas++;
       const v = atual(melhor.i, c);
       if (!pago) { if (v === "NP") res.relatorio.naoPagasNP++; continue; }
@@ -132,7 +175,7 @@ export async function POST(req: Request) {
     });
     res.linhasAlteradas = [...new Set([...marcarPG].map((k) => Number(k.split("|")[0]) + 1))].sort((a, b) => a - b);
     if (!body.simular) for (let k = 0; k < dados.length; k += 500) await batchUpdateDigitado(config.cobrancasPimSpSheetId, dados.slice(k, k + 500));
-    return NextResponse.json({ ok: true, simulado: !!body.simular, celulas: dados.length, ...res, linhasAlteradas: res.linhasAlteradas.length });
+    return NextResponse.json({ ok: true, simulado: !!body.simular, celulas: dados.length, codigos: codigosRes, ...res, linhasAlteradas: res.linhasAlteradas.length });
   } catch (e) {
     console.error("Falha COBRANÇAS PIM SP:", e);
     return NextResponse.json({ erro: String(e) }, { status: 500 });

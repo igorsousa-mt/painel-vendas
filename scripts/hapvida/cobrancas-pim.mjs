@@ -95,7 +95,16 @@ if (!pracas.length) {
 }
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
 const meses = [/^\d{4}-\d{2}$/.test(process.env.VENC_MES || "") ? process.env.VENC_MES : ym(mesMais(hoje, -1))];
-console.log(`COBRANÇAS PIM SP: vencimentos de ${meses[0]} a ${meses.at(-1)} nas praças ${pracas.map((p) => p.codigo).join(", ")}`);
+// CÓDIGO DA EMPRESA (coluna R "Login" da aba PIM): com CODIGOS=1 puxa também os vencimentos dos últimos 8 meses só para
+// achar o código de cada empresa (o relatório não traz proposta nem CNPJ). SO_CODIGOS=1 faz só isso (sem marcar PG):
+// é o que roda 1x por dia às 7h30, no workflow hapvida-cancelados (horário livre da fila).
+const soCodigos = !!process.env.SO_CODIGOS;
+const comCodigos = soCodigos || !!process.env.CODIGOS;
+if (soCodigos) meses.length = 0;
+const mesesCod = comCodigos ? Array.from({ length: 8 }, (_, k) => ym(mesMais(hoje, k - 7))) : [];
+const baixar = [...new Set([...meses, ...mesesCod])].sort();
+console.log(`COBRANÇAS PIM SP: ${soCodigos ? "só códigos" : `vencimentos de ${meses[0]}`}${comCodigos ? ` · códigos das empresas: ${baixar[0]} a ${baixar.at(-1)}` : ""} nas praças ${pracas.map((p) => p.codigo).join(", ")}`);
+const codigos = new Map(); // praça|código -> [praça, código, nome, cadastro]
 
 // empresa|mês de vencimento -> boleto de maior valor
 const boletos = new Map();
@@ -107,7 +116,7 @@ for (const p of pracas) {
       const sess = await login(p.codigo, p.senha);
       const form = await formulario(sess, "AdmRelVencEmpresa");
       const conta = [];
-      for (const mes of meses) {
+      for (const mes of baixar) {
         await espera(1_000);
         let rows = await csvDoMes(form, mes);
         if (!rows.length) { await espera(5_000); rows = await csvDoMes(form, mes); } // às vezes volta vazio na 1ª
@@ -115,6 +124,8 @@ for (const p of pracas) {
           const cod = String(r["CODIGO"] || "").toUpperCase();
           const cad = iso(r["DT.CADASTRO"]);
           if (!cod || !cad) continue;
+          codigos.set(`${p.codigo}|${cod}`, [p.codigo, cod, r["NOME"] || "", cad]);
+          if (!meses.includes(mes)) continue;
           const k = `${p.codigo}|${cod}|${mes}`;
           const v = valor(r["VL_OBRIGACAO"]);
           const ant = boletos.get(k);
@@ -149,7 +160,7 @@ const URL_PAINEL = (process.env.PAINEL_URL || "https://amels.app").replace(/\/$/
 const res = await fetch(URL_PAINEL, {
   method: "POST",
   headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
-  body: JSON.stringify({ empresas, meses, simular: !!process.env.SIMULAR }),
+  body: JSON.stringify({ empresas, meses, codigos: [...codigos.values()], simular: !!process.env.SIMULAR }),
   signal: AbortSignal.timeout(120_000),
 });
 const resp = await res.json().catch(() => ({}));
