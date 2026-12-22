@@ -45,15 +45,15 @@
     },
     {
       "path": "/api/disparar?robo=cobrancas",
-      "schedule": "50 11 * * *"
+      "schedule": "40 10 * * *"
     },
     {
       "path": "/api/disparar?robo=cobrancas",
-      "schedule": "50 19 * * *"
+      "schedule": "40 19 * * *"
     },
     {
       "path": "/api/disparar?robo=cancelados",
-      "schedule": "30 10 * * *"
+      "schedule": "0 10 * * *"
     }
   ]
 }

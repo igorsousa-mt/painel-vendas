@@ -44,6 +44,9 @@ export const config = {
   // COBRANÇAS PIM SÃO PAULO (aba PIM): parcelas das empresas PIM de SP (robô cobrancas-pim)
   cobrancasPimSpSheetId: process.env.COBRANCAS_PIM_SP_SHEET_ID || "10ECLGMFJhbZ9sOQn25wAJXaBGGWplzxyK6KBCB9EK_Q",
   abaCobrancasPimSp: process.env.ABA_COBRANCAS_PIM_SP || "PIM",
+  // COBRANÇAS PIM (Fortaleza: 156, 735, 9050, 9876) — a aba do ano vigente se chama "PIM 2024"
+  cobrancasPimSheetId: process.env.COBRANCAS_PIM_SHEET_ID || "1GREaMDuMqvZ9MpOsoF22jXvo3aXerCRVn1cZ1BmbKUc",
+  abaCobrancasPim: process.env.ABA_COBRANCAS_PIM || "PIM 2024",
   livroSheetId: process.env.LIVRO_SHEET_ID || "1UsWGJrGn8iE07WuG-1zLoh5pLhkSadlBTZClX3WmGWc",
 
   // Conta de serviço do Google (JSON inteiro em uma variável)

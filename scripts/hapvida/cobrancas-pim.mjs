@@ -1,5 +1,5 @@
-// Robô da planilha COBRANÇAS PIM SÃO PAULO (aba PIM): roda logo depois do robô de cobranças (8h50 e 16h50).
-// Nas praças 0241 e 194A baixa o "Relatório de Vencimento Empresa" (canal PIM, todos os tipos, plano de saúde)
+// Robô das planilhas COBRANÇAS PIM SÃO PAULO (aba PIM; praças 0241 e 194A) e COBRANÇAS PIM (Fortaleza, aba PIM 2024;
+// praças 156, 735, 9050 e 9876): roda logo depois do robô de cobranças. Em cada praça baixa o "Relatório de Vencimento Empresa" (canal PIM, todos os tipos, plano de saúde)
 // do mês de VENCIMENTO anterior (em dezembro, os vencimentos de novembro) e manda para o painel, por empresa:
 //   parcela = meses entre o cadastro e o vencimento + 1 (vencimento de novembro: cadastro de outubro = 2ª, setembro = 3ª … junho = 6ª)
 //   a empresa pode ter 2 boletos no mês (mensalidade e coparticipação): vale o de MAIOR valor (a mensalidade).
@@ -8,7 +8,6 @@
 // planilha da NDI. Só LÊ o portal.
 //   PROBE=1   -> só mostra contagens (não envia nada)     SIMULAR=1 -> o painel mostra o que faria, sem gravar
 //   VENC_MES=aaaa-mm -> outro mês de vencimento
-const PRACAS_PIM = ["0241", "194A"];
 const BASE = "https://www.hapvida.com.br/pls/webhap/";
 const PKG = "WebNewControleRelatorio";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
@@ -80,7 +79,13 @@ async function csvDoMes(form, mes) {
 }
 
 // ---------- principal ----------
-const pracas = String(process.env.HAPVIDA_PRACAS || "")
+// Duas planilhas: COBRANÇAS PIM SÃO PAULO (0241 e 194A; as #N/A também pela NDI) e COBRANÇAS PIM (Fortaleza: 156, 735,
+// 9050 e 9876; aba PIM 2024). PLANILHA=sp ou PLANILHA=fortaleza roda só uma.
+const PLANILHAS = [
+  { destino: "sp", nome: "COBRANÇAS PIM SP", pracas: ["0241", "194A"] },
+  { destino: "fortaleza", nome: "COBRANÇAS PIM", pracas: ["156", "735", "9050", "9876"] },
+].filter((pl) => !process.env.PLANILHA || pl.destino === process.env.PLANILHA);
+const todas = String(process.env.HAPVIDA_PRACAS || "")
   .split(/\r?\n/)
   .map((l) => l.trim())
   .filter((l) => l && !l.startsWith("#"))
@@ -88,85 +93,89 @@ const pracas = String(process.env.HAPVIDA_PRACAS || "")
     const [codigo = "", senha = "", senhaRel = ""] = l.split(";").map((x) => x.trim());
     return { codigo: codigo.toUpperCase(), senha: senhaRel || senha };
   })
-  .filter((p) => PRACAS_PIM.includes(p.codigo) && p.senha);
-if (!pracas.length) {
-  console.error("HAPVIDA_PRACAS sem as praças 0241/194A.");
-  process.exit(1);
-}
+  .filter((p) => p.senha);
 const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
 const meses = [/^\d{4}-\d{2}$/.test(process.env.VENC_MES || "") ? process.env.VENC_MES : ym(mesMais(hoje, -1))];
-// CÓDIGO DA EMPRESA (coluna R "Login" da aba PIM): com CODIGOS=1 puxa também os vencimentos dos últimos 8 meses só para
-// achar o código de cada empresa (o relatório não traz proposta nem CNPJ). SO_CODIGOS=1 faz só isso (sem marcar PG):
-// é o que roda 1x por dia às 7h30, no workflow hapvida-cancelados (horário livre da fila).
+// CÓDIGO DA EMPRESA (coluna "Login"): com CODIGOS=1 puxa também os vencimentos dos últimos 8 meses só para achar o código
+// de cada empresa (o relatório não traz proposta nem CNPJ). SO_CODIGOS=1 faz só isso (sem marcar PG): é o que roda
+// 1x por dia de manhã cedo, no workflow hapvida-cancelados (horário livre da fila).
 const soCodigos = !!process.env.SO_CODIGOS;
 const comCodigos = soCodigos || !!process.env.CODIGOS;
 if (soCodigos) meses.length = 0;
 const mesesCod = comCodigos ? Array.from({ length: 8 }, (_, k) => ym(mesMais(hoje, k - 7))) : [];
 const baixar = [...new Set([...meses, ...mesesCod])].sort();
-console.log(`COBRANÇAS PIM SP: ${soCodigos ? "só códigos" : `vencimentos de ${meses[0]}`}${comCodigos ? ` · códigos das empresas: ${baixar[0]} a ${baixar.at(-1)}` : ""} nas praças ${pracas.map((p) => p.codigo).join(", ")}`);
-const codigos = new Map(); // praça|código -> [praça, código, nome, cadastro]
-
-// empresa|mês de vencimento -> boleto de maior valor
-const boletos = new Map();
 let falhou = false;
-for (const p of pracas) {
-  let ok = false;
-  for (let tentativa = 1; tentativa <= 3 && !ok; tentativa++) {
-    try {
-      const sess = await login(p.codigo, p.senha);
-      const form = await formulario(sess, "AdmRelVencEmpresa");
-      const conta = [];
-      for (const mes of baixar) {
-        await espera(1_000);
-        let rows = await csvDoMes(form, mes);
-        if (!rows.length) { await espera(5_000); rows = await csvDoMes(form, mes); } // às vezes volta vazio na 1ª
-        for (const r of rows) {
-          const cod = String(r["CODIGO"] || "").toUpperCase();
-          const cad = iso(r["DT.CADASTRO"]);
-          if (!cod || !cad) continue;
-          codigos.set(`${p.codigo}|${cod}`, [p.codigo, cod, r["NOME"] || "", cad]);
-          if (!meses.includes(mes)) continue;
-          const k = `${p.codigo}|${cod}|${mes}`;
-          const v = valor(r["VL_OBRIGACAO"]);
-          const ant = boletos.get(k);
-          if (!ant || v > ant.v) boletos.set(k, { praca: p.codigo, cod, nome: r["NOME"] || "", cad, mes, v, st: String(r["DS_STATUS"] || "").toUpperCase(), dtSt: iso(r["DT_STATUS"]) });
+
+for (const pl of PLANILHAS) {
+  const pracas = todas.filter((p) => pl.pracas.includes(p.codigo));
+  if (!pracas.length) { console.error(`${pl.nome}: HAPVIDA_PRACAS sem as praças ${pl.pracas.join("/")}.`); falhou = true; continue; }
+  console.log(`${pl.nome}: ${soCodigos ? "só códigos" : `vencimentos de ${meses[0]}`}${comCodigos ? ` · códigos das empresas: ${baixar[0]} a ${baixar.at(-1)}` : ""} nas praças ${pracas.map((p) => p.codigo).join(", ")}`);
+  const codigos = new Map(); // praça|código -> [praça, código, nome, cadastro]
+  const boletos = new Map(); // empresa|mês de vencimento -> boleto de maior valor
+  let falhouPl = false;
+  for (const p of pracas) {
+    let ok = false;
+    for (let tentativa = 1; tentativa <= 3 && !ok; tentativa++) {
+      try {
+        const sess = await login(p.codigo, p.senha);
+        const form = await formulario(sess, "AdmRelVencEmpresa");
+        const conta = [];
+        for (const mes of baixar) {
+          await espera(1_000);
+          let rows = await csvDoMes(form, mes);
+          if (!rows.length) { await espera(5_000); rows = await csvDoMes(form, mes); } // às vezes volta vazio na 1ª
+          for (const r of rows) {
+            const cod = String(r["CODIGO"] || "").toUpperCase();
+            const cad = iso(r["DT.CADASTRO"]);
+            if (!cod || !cad) continue;
+            codigos.set(`${p.codigo}|${cod}`, [p.codigo, cod, r["NOME"] || "", cad]);
+            if (!meses.includes(mes)) continue;
+            const k = `${p.codigo}|${cod}|${mes}`;
+            const v = valor(r["VL_OBRIGACAO"]);
+            const ant = boletos.get(k);
+            if (!ant || v > ant.v) boletos.set(k, { praca: p.codigo, cod, nome: r["NOME"] || "", cad, mes, v, st: String(r["DS_STATUS"] || "").toUpperCase(), dtSt: iso(r["DT_STATUS"]) });
+          }
+          conta.push(`${mes}: ${rows.length}`);
         }
-        conta.push(`${mes}: ${rows.length}`);
+        console.log(`✔ ${p.codigo}: ${conta.join(" · ")} linhas`);
+        ok = true;
+      } catch (e) {
+        console.log(`  ${p.codigo} tentativa ${tentativa}: ${String(e?.message || e)}`);
+        if (tentativa < 3) await espera(20_000 * tentativa);
       }
-      console.log(`✔ ${p.codigo}: ${conta.join(" · ")} linhas`);
-      ok = true;
-    } catch (e) {
-      console.log(`  ${p.codigo} tentativa ${tentativa}: ${String(e?.message || e)}`);
-      if (tentativa < 3) await espera(20_000 * tentativa);
     }
+    if (!ok) falhouPl = true;
   }
-  if (!ok) falhou = true;
-}
+  if (falhouPl) falhou = true;
 
-// [praça, código, nome, cadastro, mês venc, parcela, liquidado, data pagamento]
-const empresas = [];
-const porSt = {};
-for (const b of boletos.values()) {
-  const parc = difMes(b.cad, b.mes) + 1;
-  if (parc < 2 || parc > 6) continue;
-  const pago = b.st.startsWith("LIQUIDADO") && b.st !== "LIQUIDADO PARCIAL";
-  porSt[`${parc}ª ${pago ? "liquidada" : "não paga"}`] = (porSt[`${parc}ª ${pago ? "liquidada" : "não paga"}`] || 0) + 1;
-  empresas.push([b.praca, b.cod, b.nome, b.cad, b.mes, parc, pago, pago ? b.dtSt : ""]);
-}
-console.log("Mensalidades por parcela: " + Object.entries(porSt).sort().map(([k, v]) => `${k} ${v}`).join(" · "));
-if (process.env.PROBE) process.exit(falhou ? 1 : 0);
+  // [praça, código, nome, cadastro, mês venc, parcela, liquidado, data pagamento]
+  const empresas = [];
+  const porSt = {};
+  for (const b of boletos.values()) {
+    const parc = difMes(b.cad, b.mes) + 1;
+    if (parc < 2 || parc > 6) continue;
+    const pago = b.st.startsWith("LIQUIDADO") && b.st !== "LIQUIDADO PARCIAL";
+    const k = `${parc}ª ${pago ? "liquidada" : "não paga"}`;
+    porSt[k] = (porSt[k] || 0) + 1;
+    empresas.push([b.praca, b.cod, b.nome, b.cad, b.mes, parc, pago, pago ? b.dtSt : ""]);
+  }
+  if (!soCodigos) console.log("Mensalidades por parcela: " + Object.entries(porSt).sort().map(([k, v]) => `${k} ${v}`).join(" · "));
+  if (process.env.PROBE) continue;
+  if (!empresas.length && !codigos.size) { console.log(`${pl.nome}: nada para enviar`); continue; }
 
-const URL_PAINEL = (process.env.PAINEL_URL || "https://amels.app").replace(/\/$/, "") + "/api/hapvida/cobrancas-pim";
-const res = await fetch(URL_PAINEL, {
-  method: "POST",
-  headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
-  body: JSON.stringify({ empresas, meses, codigos: [...codigos.values()], simular: !!process.env.SIMULAR }),
-  signal: AbortSignal.timeout(120_000),
-});
-const resp = await res.json().catch(() => ({}));
-if (!res.ok) {
-  console.error(`Painel respondeu ${res.status}: ${resp?.erro || ""}`);
-  process.exit(1);
+  const URL_PAINEL = (process.env.PAINEL_URL || "https://amels.app").replace(/\/$/, "") + "/api/hapvida/cobrancas-pim";
+  const res = await fetch(URL_PAINEL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.PAINEL_TOKEN || ""}` },
+    body: JSON.stringify({ destino: pl.destino, empresas, meses, codigos: [...codigos.values()], simular: !!process.env.SIMULAR }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const resp = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    console.error(`${pl.nome}: painel respondeu ${res.status}: ${resp?.erro || ""}`);
+    falhou = true;
+    continue;
+  }
+  console.log(`${process.env.SIMULAR ? "SIMULAÇÃO — " : ""}${pl.nome}: ${JSON.stringify(resp)}`);
 }
-console.log(`${process.env.SIMULAR ? "SIMULAÇÃO — " : ""}Painel: ${JSON.stringify(resp)}`);
 if (falhou) process.exit(1);

@@ -40,9 +40,13 @@ export async function POST(req: Request) {
   if (!empresas.length && !(Array.isArray(body?.codigos) && body.codigos.length)) return NextResponse.json({ erro: "nenhuma empresa recebida" }, { status: 400 });
 
   try {
+    // destino "fortaleza" = COBRANÇAS PIM (praças de Fortaleza, sem NDI); senão COBRANÇAS PIM SÃO PAULO (com NDI)
+    const fortaleza = body?.destino === "fortaleza";
+    const PLAN = fortaleza ? config.cobrancasPimSheetId : config.cobrancasPimSpSheetId;
+    const ABA = fortaleza ? config.abaCobrancasPim : config.abaCobrancasPimSp;
     const [[linhas], [ndi]] = await Promise.all([
-      batchGet(config.cobrancasPimSpSheetId, [`'${config.abaCobrancasPimSp}'!A1:BZ`]),
-      batchGet(config.ndiSheetId, [`'${config.abaPim}'!H2:R`]),
+      batchGet(PLAN, [`'${ABA}'!A1:BZ`]),
+      fortaleza ? Promise.resolve([[] as string[][]]) : batchGet(config.ndiSheetId, [`'${config.abaPim}'!H2:R`]),
     ]);
     const cab = (linhas[0] || []).map(up);
     const cNome = cab.indexOf("RAZAO SOCIAL");
@@ -191,10 +195,10 @@ export async function POST(req: Request) {
 
     const dados = [...celulas.entries()].map(([k, v]) => {
       const [i, c] = k.split("|").map(Number);
-      return { range: `'${config.abaCobrancasPimSp}'!${col(c)}${i + 1}`, values: [[v]] };
+      return { range: `'${ABA}'!${col(c)}${i + 1}`, values: [[v]] };
     });
     res.linhasAlteradas = [...new Set([...marcarPG].map((k) => Number(k.split("|")[0]) + 1))].sort((a, b) => a - b);
-    if (!body.simular) for (let k = 0; k < dados.length; k += 500) await batchUpdateDigitado(config.cobrancasPimSpSheetId, dados.slice(k, k + 500));
+    if (!body.simular) for (let k = 0; k < dados.length; k += 500) await batchUpdateDigitado(PLAN, dados.slice(k, k + 500));
     return NextResponse.json({ ok: true, simulado: !!body.simular, celulas: dados.length, codigos: codigosRes, ...res, linhasAlteradas: res.linhasAlteradas.length });
   } catch (e) {
     console.error("Falha COBRANÇAS PIM SP:", e);

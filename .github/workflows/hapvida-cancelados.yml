@@ -1,7 +1,7 @@
 name: Hapvida - cancelados e carteirinha (cobrança individual)
 
 on:
-  # disparado às 7h30 (Brasília) pelo cron da Vercel (/api/disparar?robo=cancelados): horário livre da fila "hapvida"
+  # disparado às 7h00 (Brasília) pelo cron da Vercel (/api/disparar?robo=cancelados): horário livre da fila "hapvida"
   # (a praça 156 sozinha leva ~10 min; termina antes da auditoria das 8h)
   workflow_dispatch:
     inputs:
@@ -42,7 +42,7 @@ jobs:
           PROBE: ${{ inputs.probe && '1' || '' }}
           SIMULAR: ${{ inputs.simular && '1' || '' }}
           INICIO: ${{ inputs.inicio }}
-      # código da empresa na coluna Login (R) da COBRANÇAS PIM SÃO PAULO (Relatório de Vencimento Empresa 0241/194A)
+      # código da empresa na coluna Login da COBRANÇAS PIM SÃO PAULO e da COBRANÇAS PIM (Relatório de Vencimento Empresa)
       - run: node cobrancas-pim.mjs
         if: ${{ !cancelled() }}
         env:
